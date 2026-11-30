@@ -4,8 +4,9 @@ import { useStore } from './store';
 
 /** Плавающая кнопка навигации: на iPhone с иконкой на экране нет кнопок браузера. */
 export function NavFab() {
-  const { sheet, close } = useStore();
+  const { sheet, close, selected } = useStore();
   const [open, setOpen] = useState(false);
+  if (selected) return null;   // панель блока открыта — кнопка не должна закрывать её кнопки
   const goHome = () => { setOpen(false); if (sheet) close(); history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); scrollTo(0, 0); };
   const item = 'h-11 px-4 rounded-full bg-moss-dark border border-sand/50 text-cream text-sm inline-flex items-center gap-2 shadow-xl whitespace-nowrap';
   const pages = sheet?.pages ?? [];

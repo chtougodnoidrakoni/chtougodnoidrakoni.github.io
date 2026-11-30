@@ -1,7 +1,7 @@
 /** Страница A4 с блоками: в режиме «Макет» блоки двигаются и меняют размер пальцем. */
 import { ThemeArt } from './art';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { locked, resizeEdge } from './layout';
+import { locked, resizeEdge, type Edge } from './layout';
 import { BlockView, pt } from './blocks';
 import { PAGE_H, PAGE_W, SCHOOLS, oldLabel, sheetFonts, sheetTheme, spellOf, type Block, type Page, type Sheet, type SpellData } from './model';
 import { useStore } from './store';
@@ -108,7 +108,7 @@ export function PageShell({ scale, sheet, num, children }: { scale: number; shee
 /** блоки, которые заполняются прямо на листе: характеристики и навыки тоже, кружки владения — по касанию */
 const INLINE = new Set<Block['type']>(['title', 'field', 'text', 'stat', 'table', 'circles', 'checklist', 'pctstat', 'image', 'ability', 'abilityx']);
 
-type Drag = { edge: 'right' | 'bottom'; id: string; x: number; y: number; cx: number; cy: number };
+type Drag = { edge: Edge; id: string; x: number; y: number; cx: number; cy: number };
 
 /**
  * Страница из блоков.
@@ -126,7 +126,7 @@ export function LayoutPage({ page, pageIndex, sheet, scale, num }: { page: Page;
   const preview = (): Block[] => {
     const d = drag.current;
     if (!d) return page.blocks;
-    const mm = d.edge === 'right' ? (d.cx - d.x) / scale : (d.cy - d.y) / scale;
+    const mm = d.edge === 'right' || d.edge === 'left' ? (d.cx - d.x) / scale : (d.cy - d.y) / scale;
     return resizeEdge(page.blocks, d.id, d.edge, Math.round(mm * 2) / 2);
   };
   const finish = () => {
@@ -136,7 +136,7 @@ export function LayoutPage({ page, pageIndex, sheet, scale, num }: { page: Page;
     if (next !== page.blocks) commit((s) => ({ ...s, pages: s.pages.map((pg) => (pg.id === page.id ? { ...pg, blocks: next } : pg)) }));
     rerender();
   };
-  const start = (e: React.PointerEvent, b: Block, edge: 'right' | 'bottom') => {
+  const start = (e: React.PointerEvent, b: Block, edge: Edge) => {
     e.stopPropagation(); e.preventDefault();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     drag.current = { edge, id: b.id, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY };
@@ -173,6 +173,8 @@ export function LayoutPage({ page, pageIndex, sheet, scale, num }: { page: Page;
             onClick={() => tap(b)}>
             <BlockView b={b} sheet={sheet} fill={live(b)} />
             {layout && selected === b.id && <>
+              <div className="handle handle-l" onPointerDown={(e) => start(e, b, 'left')} />
+              <div className="handle handle-t" onPointerDown={(e) => start(e, b, 'top')} />
               <div className="handle handle-r" onPointerDown={(e) => start(e, b, 'right')} />
               <div className="handle handle-b" onPointerDown={(e) => start(e, b, 'bottom')} />
             </>}

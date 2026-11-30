@@ -1,10 +1,10 @@
 /** Панели: свойства блока, выбор заклинаний, своё заклинание, настройки листа, шаблоны страниц. */
-import { useMemo, useState, type ReactNode } from 'react';
+import React, { useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, Plus, Trash2, Copy, Search, Check, ChevronDown } from 'lucide-react';
 import { BLOCK_NAMES, FONT_SETS, THEMES, sheetFonts, sheetName, sheetTheme, SCHOOLS, makeBlock, uid, type Block, type BlockType, type Frame, type SpellData } from './model';
-import { findFree, removeAndFill, setSize, split } from './layout';
-import { Columns2, Rows2 } from 'lucide-react';
+import { findFree, growSide, moveBlock, removeAndFill, setSize, split, type Edge } from './layout';
+import { Columns2, Rows2, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import { useStore } from './store';
 import { downscale } from './blocks';
 
@@ -44,15 +44,73 @@ function Num({ value, onChange, step = 1, min = 0, max = 300 }: { value: number;
   );
 }
 
+/** Кнопка, которая при удержании повторяет действие (точная подгонка без перетаскивания). */
+function Hold({ act, label, children }: { act: () => void; label: string; children: React.ReactNode }) {
+  const t = React.useRef<{ a?: number; b?: number }>({});
+  const stop = () => { clearTimeout(t.current.a); clearInterval(t.current.b); t.current = {}; };
+  React.useEffect(() => stop, []);
+  return (
+    <button type="button" aria-label={label} title={label}
+      onPointerDown={(e) => { e.preventDefault(); useStore.getState().checkpoint(); act(); t.current.a = window.setTimeout(() => { t.current.b = window.setInterval(act, 70); }, 380); }}
+      onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}>{children}</button>
+  );
+}
+
+/** Стрелки: сдвинуть блок. И размер с любой стороны: слева, сверху, справа, снизу. */
+function PlaceTools({ pageId, id }: { pageId: string; id: string }) {
+  const [step, setStep] = React.useState(1);
+  const run = (fn: (bl: Block[]) => Block[]) => {
+    const st = useStore.getState(); const pg = st.sheet?.pages.find((p) => p.id === pageId); if (!pg) return;
+    const next = fn(pg.blocks);
+    if (next === pg.blocks) { st.say('Дальше некуда: мешает другой блок или край листа'); return; }
+    st.edit((s) => ({ ...s, pages: s.pages.map((p) => (p.id === pageId ? { ...p, blocks: next } : p)) }));
+  };
+  const mv = (dx: number, dy: number) => () => run((bl) => moveBlock(bl, id, dx * step, dy * step));
+  const side = (e: Edge, g: number) => () => run((bl) => growSide(bl, id, e, g * step));
+  const SIDES: [Edge, string][] = [['left', 'Слева'], ['top', 'Сверху'], ['right', 'Справа'], ['bottom', 'Снизу']];
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2 text-sm text-cream/70">Шаг
+        {[1, 5].map((n) => <button key={n} type="button" onClick={() => setStep(n)} className={`h-8 px-3 rounded-lg border ${step === n ? 'bg-sand text-moss-deep border-sand' : 'border-moss-light'}`}>{n} мм</button>)}
+      </div>
+      <div className="flex gap-5 items-start flex-wrap">
+        <div>
+          <div className="text-xs text-cream/60 mb-1">Сдвинуть</div>
+          <div className="pad">
+            <span /><Hold label="Сдвинуть вверх" act={mv(0, -1)}><ArrowUp size={20} /></Hold><span />
+            <Hold label="Сдвинуть влево" act={mv(-1, 0)}><ArrowLeft size={20} /></Hold><span /><Hold label="Сдвинуть вправо" act={mv(1, 0)}><ArrowRight size={20} /></Hold>
+            <span /><Hold label="Сдвинуть вниз" act={mv(0, 1)}><ArrowDown size={20} /></Hold><span />
+          </div>
+        </div>
+        <div>
+          <div className="text-xs text-cream/60 mb-1">Размер с каждой стороны</div>
+          <div className="sides">
+            {SIDES.map(([e, t]) => <React.Fragment key={e}><span>{t}</span><Hold label={`Уменьшить ${t.toLowerCase()}`} act={side(e, -1)}>−</Hold><Hold label={`Увеличить ${t.toLowerCase()}`} act={side(e, 1)}>+</Hold></React.Fragment>)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Inspector() {
   const { sheet, selected, select, updateBlock, commit } = useStore();
+  // выделенный блок не должен прятаться под панелью: если он внизу экрана — подкручиваем лист
+  const keepVisible = React.useCallback((panel: HTMLDivElement | null) => {
+    if (!panel) return;
+    requestAnimationFrame(() => {
+      const el = document.querySelector('.bw.sel'); if (!el) return;
+      const r = el.getBoundingClientRect(), top = panel.getBoundingClientRect().top;
+      if (r.bottom > top - 12) window.scrollBy({ top: Math.min(r.bottom - top + 24, r.top - 70), behavior: 'smooth' });
+    });
+  }, [selected]);
   const page = sheet?.pages.find((p) => p.blocks.some((b) => b.id === selected));
   const b = page?.blocks.find((x) => x.id === selected);
   if (!b || !page || !sheet) return null;
   const set = (patch: Partial<Block>) => updateBlock(b.id, patch, true);
   const mutatePage = (fn: (blocks: Block[]) => Block[]) => commit((s) => ({ ...s, pages: s.pages.map((p) => (p.id === page.id ? { ...p, blocks: fn(p.blocks) } : p)) }));
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 no-print bg-moss-dark/97 border-t border-sand/50 safe-bottom max-h-[46vh] overflow-y-auto backdrop-blur">
+    <div ref={keepVisible} className="fixed inset-x-0 bottom-0 z-40 no-print bg-moss-dark/97 border-t border-sand/50 safe-bottom max-h-[46vh] overflow-y-auto backdrop-blur">
       <div className="max-w-xl mx-auto px-4 pt-3 grid gap-3">
         <div className="flex items-center gap-2">
           <div className="flex-1 font-display-sc text-xl text-sand-light">{BLOCK_NAMES[b.type]}</div>
@@ -64,6 +122,7 @@ export function Inspector() {
           <button title="Удалить" aria-label="Удалить блок" className="w-10 h-10 grid place-items-center text-red-300" onClick={() => { mutatePage((bl) => removeAndFill(bl, b.id)); select(undefined); useStore.getState().say('Блок удалён, соседи заняли его место. Вернуть — стрелка «отменить»'); }}><Trash2 size={19} /></button>
           <button className="w-10 h-10 grid place-items-center" onClick={() => select(undefined)}><X size={20} /></button>
         </div>
+        <PlaceTools pageId={page.id} id={b.id} />
         {b.type !== 'emblem' && b.type !== 'ornament' && <Field label="Подпись"><TextIn value={b.label} onChange={(e) => set({ label: e.target.value })} /></Field>}
         <div className="grid grid-cols-2 gap-2">
           <Field label="Размер шрифта, pt"><Num value={b.fontSize} step={0.5} min={4} max={40} onChange={(v) => set({ fontSize: v })} /></Field>

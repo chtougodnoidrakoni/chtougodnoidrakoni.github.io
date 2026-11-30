@@ -294,7 +294,7 @@ function Editor() {
             return <section key={p.id} id={`page-${p.id}`} className="page-wrap pt-3">{header}<SpellbookPages page={p} sheet={sheet} scale={scale} startNum={start} /></section>;
           }
           const n = num++;
-          return <section key={p.id} id={`page-${p.id}`} className="page-wrap py-3" onPointerDown={() => pageIdx !== i && setPage(i)}>{header}{editPage === p.id && !selected && <div className="no-print max-w-[820px] mx-auto px-4 pb-2 text-xs text-cream/60">Нажмите на блок, чтобы выделить. Оранжевые ручки справа и снизу увеличивают блок за счёт соседа. Разделить или удалить — в панели блока.</div>}<LayoutPage page={p} pageIndex={i} sheet={sheet} scale={scale} num={n} /></section>;
+          return <section key={p.id} id={`page-${p.id}`} className="page-wrap py-3" onPointerDown={() => pageIdx !== i && setPage(i)}>{header}{editPage === p.id && !selected && <div className="no-print max-w-[820px] mx-auto px-4 pb-2 text-xs text-cream/60">Нажмите на блок, чтобы выделить. Оранжевые ручки со всех четырёх сторон меняют размер, стрелки в панели блока двигают его. Разделить или удалить — там же.</div>}<LayoutPage page={p} pageIndex={i} sheet={sheet} scale={scale} num={n} /></section>;
         })}
         </div>
       </main>

@@ -52,18 +52,34 @@ export function swap(blocks: Block[], a: string, b: string): Block[] {
   return blocks.map((x) => (x.id === a ? { ...x, ...rb } : x.id === b ? { ...x, ...ra } : x));
 }
 
-/** Соседи за правой (или нижней) границей блока — они делят с ним эту границу. */
-export function neighbors(blocks: Block[], A: Block, edge: 'right' | 'bottom'): Block[] {
-  return blocks.filter((B) => B.id !== A.id && !locked(B) && (edge === 'right'
-    ? Math.abs(B.x - (A.x + A.w)) <= GAP + 1.5 && vSpan(A, B) > 1
-    : Math.abs(B.y - (A.y + A.h)) <= GAP + 1.5 && hSpan(A, B) > 1));
+export type Edge = 'left' | 'right' | 'top' | 'bottom';
+
+/** Соседи за границей блока — они делят с ним эту границу. */
+export function neighbors(blocks: Block[], A: Block, edge: Edge): Block[] {
+  const near = (a: number, b: number) => Math.abs(a - b) <= GAP + 1.5;
+  return blocks.filter((B) => B.id !== A.id && !locked(B) && (
+    edge === 'right' ? near(B.x, A.x + A.w) && vSpan(A, B) > 1
+    : edge === 'left' ? near(B.x + B.w, A.x) && vSpan(A, B) > 1
+    : edge === 'bottom' ? near(B.y, A.y + A.h) && hSpan(A, B) > 1
+    : near(B.y + B.h, A.y) && hSpan(A, B) > 1));
 }
 
-function apply(blocks: Block[], A: Block, nb: Block[], edge: 'right' | 'bottom', d: number): Block[] {
+/** d — сдвиг самой границы в мм (вправо/вниз — плюс). */
+function apply(blocks: Block[], A: Block, nb: Block[], edge: Edge, d: number): Block[] {
   const ids = new Set(nb.map((b) => b.id));
   return blocks.map((x) => {
-    if (x.id === A.id) return edge === 'right' ? { ...x, w: r1(x.w + d) } : { ...x, h: r1(x.h + d) };
-    if (ids.has(x.id)) return edge === 'right' ? { ...x, x: r1(x.x + d), w: r1(x.w - d) } : { ...x, y: r1(x.y + d), h: r1(x.h - d) };
+    if (x.id === A.id) {
+      if (edge === 'right') return { ...x, w: r1(x.w + d) };
+      if (edge === 'bottom') return { ...x, h: r1(x.h + d) };
+      if (edge === 'left') return { ...x, x: r1(x.x + d), w: r1(x.w - d) };
+      return { ...x, y: r1(x.y + d), h: r1(x.h - d) };
+    }
+    if (ids.has(x.id)) {
+      if (edge === 'right') return { ...x, x: r1(x.x + d), w: r1(x.w - d) };
+      if (edge === 'bottom') return { ...x, y: r1(x.y + d), h: r1(x.h - d) };
+      if (edge === 'left') return { ...x, w: r1(x.w + d) };
+      return { ...x, h: r1(x.h + d) };
+    }
     return x;
   });
 }
@@ -78,26 +94,43 @@ export function valid(blocks: Block[], changed: Set<string>): boolean {
   return true;
 }
 
+/** Найти наибольший допустимый шаг до d (если весь нельзя) — шагом 0,5 мм. */
+function upTo(d: number, make: (x: number) => Block[], ok: (bl: Block[]) => boolean, fallback: Block[]): Block[] {
+  const full = make(d);
+  if (ok(full)) return full;
+  let lo = 0, hi = Math.abs(d);
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (ok(make(Math.sign(d) * mid))) lo = mid; else hi = mid; }
+  const step = Math.floor(lo * 2) / 2;
+  return step > 0 ? make(Math.sign(d) * step) : fallback;
+}
+
 /**
- * Сдвинуть правую или нижнюю границу блока на d мм.
+ * Сдвинуть любую границу блока на d мм (вправо/вниз — плюс).
  * Соседи по этой границе сжимаются или растягиваются. Если целиком нельзя — двигаем насколько можно.
  */
-export function resizeEdge(blocks: Block[], id: string, edge: 'right' | 'bottom', d: number): Block[] {
+export function resizeEdge(blocks: Block[], id: string, edge: Edge, d: number): Block[] {
   const A = blocks.find((b) => b.id === id);
   if (!A || locked(A) || Math.abs(d) < 0.01) return blocks;
   const nb = neighbors(blocks, A, edge);
   const changed = new Set([A.id, ...nb.map((b) => b.id)]);
   // если исходный макет уже с наложениями (старый лист), не мешаем: проверяем только, что не стало хуже
   const ok = (bl: Block[]) => valid(bl, changed) || !valid(blocks, changed);
-  const full = apply(blocks, A, nb, edge, d);
-  if (ok(full)) return full;
-  let lo = 0, hi = Math.abs(d);
-  for (let i = 0; i < 14; i++) {
-    const mid = (lo + hi) / 2;
-    if (ok(apply(blocks, A, nb, edge, Math.sign(d) * mid))) lo = mid; else hi = mid;
-  }
-  const step = Math.floor(lo * 2) / 2;
-  return step > 0 ? apply(blocks, A, nb, edge, Math.sign(d) * step) : blocks;
+  return upTo(d, (x) => apply(blocks, A, nb, edge, x), ok, blocks);
+}
+
+/** Увеличить (grow > 0) или уменьшить блок с нужной стороны — для кнопок. */
+export function growSide(blocks: Block[], id: string, edge: Edge, grow: number): Block[] {
+  return resizeEdge(blocks, id, edge, edge === 'right' || edge === 'bottom' ? grow : -grow);
+}
+
+/** Сдвинуть блок целиком; упирается в соседей и край листа. */
+export function moveBlock(blocks: Block[], id: string, dx: number, dy: number): Block[] {
+  const A = blocks.find((b) => b.id === id);
+  if (!A || locked(A)) return blocks;
+  const changed = new Set([A.id]);
+  const ok = (bl: Block[]) => valid(bl, changed) || !valid(blocks, changed);
+  const d = dx || dy;
+  return upTo(d, (v) => blocks.map((b) => (b.id === id ? { ...b, x: r1(b.x + (dx ? v : 0)), y: r1(b.y + (dy ? v : 0)) } : b)), ok, blocks);
 }
 
 /** Задать ширину или высоту — тем же механизмом, что и перетаскивание границы. */

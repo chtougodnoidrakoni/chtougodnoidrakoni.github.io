@@ -218,6 +218,8 @@ input, select, textarea { font-size: 16px; }
 .handle::before { content: ''; position: absolute; inset: -12px; }
 .handle-r { right: -9px; top: 50%; width: 16px; height: 40px; margin-top: -20px; cursor: ew-resize; }
 .handle-b { bottom: -9px; left: 50%; height: 16px; width: 40px; margin-left: -20px; cursor: ns-resize; }
+.handle-l { left: -9px; top: 50%; width: 16px; height: 40px; margin-top: -20px; cursor: ew-resize; }
+.handle-t { top: -9px; left: 50%; height: 16px; width: 40px; margin-left: -20px; cursor: ns-resize; }
 
 @media print {
   @page { size: A4; margin: 0; }
@@ -571,3 +573,10 @@ input.abx-val.auto { font-weight: 400; color: var(--color-ink); }
 .blk-plain .list-row { gap: .5em; }
 .blk-plain .list-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .blk-plain .dot.on { box-shadow: none; background: var(--color-ink, #1b1b1b); border-color: var(--color-ink, #1b1b1b); }
+
+/* панель блока: стрелки и размеры с любой стороны */
+.pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+.pad button, .sides button { border-radius: 12px; background: rgba(214,190,140,.14); border: 1px solid rgba(214,190,140,.4); color: #efe6d4; display: grid; place-items: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.pad button:active, .sides button:active { background: rgba(214,190,140,.45); }
+.sides { display: grid; grid-template-columns: auto 40px 40px; gap: 4px 6px; align-items: center; font-size: 13px; color: rgba(239,230,212,.75); }
+.sides button { height: 36px; font-size: 20px; line-height: 1; }
