@@ -230,18 +230,23 @@ test('на листе: характеристики и владение без �
   await ctx.close();
 });
 
-test('редактор страницы: блок двигается стрелками и меняет размер с любой стороны, закреплённых нет', async ({ page }) => {
+test('редактор страницы: закреплённый блок не выделяется, свободный двигается стрелками и меняет размер с любой стороны', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
   await page.getByRole('button', { name: /Для кампании/ }).click();
   await page.getByRole('button', { name: 'Изменить страницу Биография' }).click();
+  // портрет закреплён
   const portrait = page.locator('.bw[data-label="Портрет"]').first();
   await portrait.click();
-  await expect(portrait).toHaveClass(/sel/);
-  await expect(portrait.locator('.handle')).toHaveCount(4);
-  const box = async () => (await portrait.boundingBox())!;
+  await expect(portrait).not.toHaveClass(/sel/);
+  await expect(page.getByText('Этот блок закреплён')).toBeVisible();
+  // «Цели» свободны
+  const goals = page.locator('.bw[data-label="Цели"]').first();
+  await goals.click();
+  await expect(goals).toHaveClass(/sel/);
+  await expect(goals.locator('.handle')).toHaveCount(4);
+  const box = async () => (await goals.boundingBox())!;
   const b0 = await box();
-  // слева от портрета пусто только 0 мм — сначала уменьшим слева, потом сдвинем влево
   await page.getByRole('button', { name: 'Уменьшить слева' }).click();
   await page.getByRole('button', { name: 'Уменьшить слева' }).click();
   const b1 = await box();
@@ -251,11 +256,7 @@ test('редактор страницы: блок двигается стрел�
   expect(b2.x).toBeLessThan(b1.x); expect(Math.abs(b2.width - b1.width)).toBeLessThan(1);
   await page.getByRole('button', { name: 'Увеличить слева' }).click();
   expect((await box()).width).toBeGreaterThan(b2.width);
-  // шаг 5 мм и вниз — упирается в соседа и пишет, что дальше некуда
   await page.getByRole('button', { name: '5 мм' }).click();
-  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Сдвинуть вниз' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Сдвинуть вниз' }).click();
   await expect(page.getByText('Дальше некуда')).toBeVisible();
-  await page.screenshot({ path: 'e2e/shots/l1-move.png' });
-  // отмена возвращает
-  await page.getByRole('button', { name: /Отменить/ }).first().click();
 });

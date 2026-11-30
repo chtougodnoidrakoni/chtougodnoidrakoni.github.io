@@ -139,7 +139,7 @@ describe('разметка как в шаблоне', () => {
   });
 });
 
-describe.skipIf(!LOCKS)('QR-коды заблокированы (пока закрепление снято — пропускаем)', () => {
+describe.skipIf(!LOCKS)('QR-коды заблокированы', () => {
   const page = () => clubTemplate().pages[1]!;
   const qr = (bl: Block[]) => bl.filter((x) => x.type === 'qr').map((x) => [x.x, x.y, x.w, x.h]);
   it('соседи не сжимают и не растягивают QR', () => {
