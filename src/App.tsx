@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { usePinchZoom } from './pinch';
 import { ArrowLeft, Undo2, Redo2, Settings2, Printer, Download, Plus, Pencil, Check, Trash2, Copy, ChevronUp, ChevronDown, Upload, FilePlus2, MoreHorizontal, LayoutTemplate, BookOpen, Wand2, Dices, Share2 } from 'lucide-react';
 import { Help } from './Help';
 import { Dragon } from './Dragon';
@@ -149,7 +150,7 @@ function Home() {
               <div className="font-display-sc text-lg">Для ваншота</div><div className="text-sm text-moss-deep/75 mt-0.5">Сразу характеристики с цифрами, как в классическом листе. Без большой биографии</div>
             </button>
             <button className="rounded-2xl p-4 text-left border bg-moss border-moss-light text-cream" onClick={async () => { setKind(false); open(await create()); }}>
-              <div className="font-display-sc text-lg text-sand-light">Для кампании</div><div className="text-sm text-cream/65 mt-0.5">Первая страница — портрет, внешность, предыстория, цели и союзники</div>
+              <div className="font-display-sc text-lg text-sand-light">Для кампании</div><div className="text-sm text-cream/65 mt-0.5">Первая страница — характеристики, вторая — биография: портрет, внешность, предыстория, цели и союзники</div>
             </button>
           </div>
         </Panel>
@@ -198,7 +199,9 @@ function Home() {
 function Editor() {
   const st = useStore();
   const { sheet, editPage, setEditPage, undo, redo, past, future, close, commit, selected, pageIdx, setPage, create, open, say } = st;
-  const scale = useScale();
+  const mainRef = useRef<HTMLElement>(null);
+  const { zoom } = usePinchZoom(mainRef);
+  const scale = useScale() * zoom;
   const [menu, setMenu] = useState(false);
   const [settings, setSettings] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -272,7 +275,8 @@ function Editor() {
         </div>
       </header>
 
-      <main className="pt-3">
+      <main ref={mainRef} className="pt-3 sheet-main" style={zoom > 1 ? { overflowX: 'auto' } : undefined}>
+        <div className="sheet-zoom">
         {sheet.pages.map((p, i) => {
           const header = (
             <div className="no-print max-w-[820px] mx-auto px-3 flex items-center gap-2 text-sm text-cream/70 mb-1.5">
@@ -292,6 +296,7 @@ function Editor() {
           const n = num++;
           return <section key={p.id} id={`page-${p.id}`} className="page-wrap py-3" onPointerDown={() => pageIdx !== i && setPage(i)}>{header}{editPage === p.id && !selected && <div className="no-print max-w-[820px] mx-auto px-4 pb-2 text-xs text-cream/60">Нажмите на блок, чтобы выделить. Оранжевые ручки справа и снизу увеличивают блок за счёт соседа. Разделить или удалить — в панели блока.</div>}<LayoutPage page={p} pageIndex={i} sheet={sheet} scale={scale} num={n} /></section>;
         })}
+        </div>
       </main>
 
       {!selected && (

@@ -143,7 +143,7 @@ describe('библиотека контента: черты и предысто�
     const e = validate(bad).errors.join('\n');
     expect(e).toMatch(/отсутствует поле name_en/); expect(e).toMatch(/неизвестный тип предусловия/); expect(e).toMatch(/asi_included нужно asi_choice/); expect(e).toMatch(/повторяется/);
   });
-  it('в сборке: предусловия, +1, эффекты, навыки предыстории', () => {
+  it('в сборке: предусловия, +1, эффекты, навыки предыстории', async () => {
     setActive([st(fbPack)]);
     expect(validate(fbPack, [st(fbPack)]).mode).toBe('same');
     const b = mk({ ed: '2014', level: 8, cls: 'fighter', subclass: 'srd', race: 'human', bg: 'sailor_test', bgSkills: ['Выживание'], skills: ['Акробатика', 'Запугивание'],
@@ -162,6 +162,11 @@ describe('библиотека контента: черты и предысто�
     expect(v('Инициатива')?.value).toBe('+3');
     expect(v('Способности вида и предыстории')?.values?.[1]).toMatch(/Место на корабле\. Бесплатный проезд/);
     expect(v('Черты и дополнительные способности')?.values?.[0]).toMatch(/Половинка \(\+1 Сила\) \(4 ур\.\)/);
-    expect(v('Владения')?.value).toMatch(/навигационные инструменты/);
+    // владения: обычные — кружками, остальное — в окошке рядом
+    expect(v('Владения')?.items?.filter((i) => i.checked).map((i) => i.name)).toEqual(expect.arrayContaining(['Простое оружие', 'Воинское оружие', 'Набор навигатора']));
+    const { splitProfs } = await import('../src/model');
+    const sp = splitProfs('Доспехи: лёгкие доспехи, щиты\nОружие: простое, длинные мечи, рапиры\nИнструменты: воровские инструменты, волынка\nКомпетентность: Скрытность');
+    expect([...sp.on]).toEqual(expect.arrayContaining(['Лёгкие доспехи', 'Щиты', 'Простое оружие', 'Воровские инструменты']));
+    expect(sp.rest).toBe('Оружие: длинные мечи, рапиры\nИнструменты: волынка\nКомпетентность: Скрытность');
   });
 });

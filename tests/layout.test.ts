@@ -44,7 +44,7 @@ describe('граница между соседями', () => {
     expect(alone[0]!.x + alone[0]!.w).toBeLessThanOrEqual(201);
   });
   it('на реальной странице «Биография» любая граница не создаёт наложений', () => {
-    const page = clubTemplate().pages[0]!;
+    const page = clubTemplate().pages[1]!;
     for (const blk of page.blocks) for (const d of [-30, -5, 5, 30]) for (const e of ['right', 'bottom'] as const) {
       expect(noOverlaps(resizeEdge(page.blocks, blk.id, e, d)), `${blk.label} ${e} ${d}`).toBe(true);
     }
@@ -57,7 +57,7 @@ describe('граница между соседями', () => {
 
 describe('обмен местами, разделение, свободное место', () => {
   it('обмен меняет места и размеры, наложений нет', () => {
-    const page = clubTemplate().pages[1]!;
+    const page = clubTemplate().pages[0]!;
     const blocks = page.blocks.map((x) => ({ ...x, fixed: false }));
     const [p, q] = [blocks[5]!, blocks[20]!];
     const r = swap(blocks, p.id, q.id);
@@ -78,7 +78,7 @@ describe('обмен местами, разделение, свободное м
     const r = findFree(bl, 60, 30)!;
     expect(r).toBeDefined();
     expect(bl.some((x) => overlap(x, r))).toBe(false);
-    expect(findFree(clubTemplate().pages[0]!.blocks, 150, 100)).toBeUndefined();
+    expect(findFree(clubTemplate().pages[1]!.blocks, 150, 100)).toBeUndefined();
   });
   it('valid ловит наложение', () => {
     expect(valid([b('a', 12, 30, 50, 50), b('c', 40, 40, 50, 50)], new Set(['a']))).toBe(false);
@@ -99,7 +99,7 @@ describe('удаление блока', () => {
     for (const p of clubTemplate().pages) for (const blk of p.blocks) expect(noOverlaps(removeAndFill(p.blocks, blk.id)), `${p.title}: ${blk.label}`).toBe(true);
   });
   it('на биографии место «Цели» занимает сосед', () => {
-    const page = clubTemplate().pages[0]!;
+    const page = clubTemplate().pages[1]!;
     const goals = page.blocks.find((x) => x.label === 'Цели')!;
     const r = removeAndFill(page.blocks, goals.id);
     const area = (bl: Block[]) => bl.reduce((a, x) => a + x.w * x.h, 0);
@@ -111,16 +111,16 @@ describe('таблица оружия', () => {
   it('старый порядок колонок переставляется вместе с текстом', async () => {
     const { migrateSheet, WEAPON_COLS } = await import('../src/model');
     const s = clubTemplate();
-    const t = s.pages[1]!.blocks.find((x) => x.label === 'Оружие')!;
+    const t = s.pages[0]!.blocks.find((x) => x.label === 'Оружие')!;
     t.columns = ['Оружие', 'Попадание', 'Бонус к урону', 'Урон', 'Вид урона']; t.widths = undefined;
     t.cells = [['Меч', '+5', '+3', '1d8', 'рубящий']];
-    const m = migrateSheet(s).pages[1]!.blocks.find((x) => x.label === 'Оружие')!;
+    const m = migrateSheet(s).pages[0]!.blocks.find((x) => x.label === 'Оружие')!;
     expect(m.columns).toEqual(WEAPON_COLS);
     expect(m.cells![0]).toEqual(['Меч', '+5', '1d8', '+3', 'рубящий']);
     // таблица прошлой версии (урон перед попаданием) тоже переставляется
     t.columns = ['Оружие', 'Урон', 'Бонус к попаданию', 'Бонус к урону', 'Вид урона'];
     t.cells = [['Лук', '1d6', '+4', '', 'колющий']];
-    expect(migrateSheet(s).pages[1]!.blocks.find((x) => x.label === 'Оружие')!.cells![0]).toEqual(['Лук', '+4', '1d6', '', 'колющий']);
+    expect(migrateSheet(s).pages[0]!.blocks.find((x) => x.label === 'Оружие')!.cells![0]).toEqual(['Лук', '+4', '1d6', '', 'колющий']);
     expect(m.widths).toEqual([30, 15, 15, 15, 25]);
   });
 });
@@ -128,7 +128,7 @@ describe('таблица оружия', () => {
 describe('разметка как в шаблоне', () => {
   it('переставляет блоки и сохраняет вписанное', async () => {
     const { relayoutFromTemplate } = await import('../src/model');
-    const page = clubTemplate().pages[1]!;
+    const page = clubTemplate().pages[0]!;
     const hp = page.blocks.find((x) => x.label === 'Максимум хитов')!;
     const old = { ...page, blocks: page.blocks.map((x) => (x.id === hp.id ? { ...x, h: 30, value: '42' } : x)) };
     const r = relayoutFromTemplate(old, findFree)!;
@@ -140,7 +140,7 @@ describe('разметка как в шаблоне', () => {
 });
 
 describe('QR-коды заблокированы', () => {
-  const page = () => clubTemplate().pages[0]!;
+  const page = () => clubTemplate().pages[1]!;
   const qr = (bl: Block[]) => bl.filter((x) => x.type === 'qr').map((x) => [x.x, x.y, x.w, x.h]);
   it('соседи не сжимают и не растягивают QR', () => {
     const p = page(); const before = qr(p.blocks);
@@ -157,11 +157,11 @@ describe('QR-коды заблокированы', () => {
 
 describe('закреплённые блоки и обновление старых листов', () => {
   it('шапка биографии закреплена, текстовые блоки — нет', () => {
-    const b = clubTemplate().pages[0]!.blocks;
+    const b = clubTemplate().pages[1]!.blocks;
     expect(b.find((x) => x.label === 'Портрет')!.fixed).toBe(true);
     expect(b.find((x) => x.label === 'Кампания')!.fixed).toBe(true);
     expect(b.find((x) => x.label === 'Внешность')!.fixed).toBeFalsy();
-    const s = clubTemplate().pages[1]!.blocks;
+    const s = clubTemplate().pages[0]!.blocks;
     expect(s.find((x) => x.label === 'Оружие')!.fixed).toBe(true);
     expect(s.find((x) => x.label === 'Снаряжение')!.fixed).toBeFalsy();
   });
@@ -175,7 +175,7 @@ describe('закреплённые блоки и обновление стары
     expect(m.ver).toBe(3);
     expect(m.pages[2]!.blocks.some((x) => x.label === 'Ресурсы')).toBe(false);
     expect(m.pages[2]!.blocks.find((x) => x.label === 'Черты и дополнительные способности')!.y + m.pages[2]!.blocks.find((x) => x.label === 'Черты и дополнительные способности')!.h).toBe(285);
-    expect(m.pages[0]!.blocks.find((x) => x.label === 'Портрет')!.fixed).toBe(true);
+    expect(m.pages[1]!.blocks.find((x) => x.label === 'Портрет')!.fixed).toBe(true);
     expect(migrateLayout(m)).toBe(m);
   });
 });
@@ -184,7 +184,7 @@ describe('карточки характеристик', () => {
   it('навыки и спасбросок считаются от значения внутри карточки', async () => {
     const { calcSheet, autoItem } = await import('../src/model');
     const s = clubTemplate();
-    const wis = s.pages[1]!.blocks.find((x) => x.type === 'abilityx' && x.key === 'МДР')!;
+    const wis = s.pages[0]!.blocks.find((x) => x.type === 'abilityx' && x.key === 'МДР')!;
     wis.score = '14'; wis.items = wis.items!.map((i) => (i.name === 'Внимательность' ? { ...i, checked: true } : i));
     s.pages[0]!.blocks.find((x) => x.key === 'level')!.value = '5';
     const c = calcSheet(s);
@@ -205,7 +205,7 @@ describe('карточки характеристик', () => {
     expect(str).toMatchObject({ id: 'str', score: '16' });
     expect(str.save!.checked).toBe(true);
     expect(str.items![0]).toMatchObject({ name: 'Атлетика', checked: true, value: '+9' });
-    expect(r.page.blocks.some((x) => x.type === 'checklist' || x.type === 'ability')).toBe(false);
+    expect(r.page.blocks.some((x) => (x.type === 'checklist' && !x.plain) || x.type === 'ability')).toBe(false);
   });
 });
 
@@ -213,8 +213,8 @@ describe('хиты одним видом', () => {
   it('старые поля текущих/временных хитов и костей становятся как «Максимум хитов», число сохраняется', async () => {
     const { migrateSheet } = await import('../src/model');
     const s = clubTemplate();
-    s.pages[1]!.blocks = s.pages[1]!.blocks.map((x) => (x.label === 'Текущие хиты' ? { ...x, type: 'field' as const, value: '57' } : x));
-    const b = migrateSheet(s).pages[1]!.blocks.find((x) => x.label === 'Текущие хиты')!;
+    s.pages[0]!.blocks = s.pages[0]!.blocks.map((x) => (x.label === 'Текущие хиты' ? { ...x, type: 'field' as const, value: '57' } : x));
+    const b = migrateSheet(s).pages[0]!.blocks.find((x) => x.label === 'Текущие хиты')!;
     expect(b).toMatchObject({ type: 'stat', value: '57', fontSize: 6.5 });
   });
 });

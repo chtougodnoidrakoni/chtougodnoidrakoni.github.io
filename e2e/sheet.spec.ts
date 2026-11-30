@@ -23,28 +23,30 @@ test('лист: заполнение в окне, редактор страни�
   await page.screenshot({ path: 'e2e/shots/02-fill-modal.png' });
   await save();
   await expect(blk('Имя персонажа').locator('input')).toHaveValue('Гордрик Каменный');
-  // кнопки шрифта в текстовом блоке: меняют размер, окно заполнения не открывают
+  // размер шрифта текстового блока — кнопками A− A+ рядом с Ж К Ч
   const area = blk('Внешность').locator('.area');
   const fs0 = await area.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-  await page.getByRole('button', { name: 'Больше шрифт: Внешность' }).click();
-  await page.getByRole('button', { name: 'Больше шрифт: Внешность' }).click();
-  await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0);
-  expect(await area.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(fs0);
   const lbl = blk('Внешность').locator('.blk-label');
   const l0 = await lbl.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-  await page.getByRole('button', { name: 'Меньше шрифт: Внешность' }).click();
+  await blk('Внешность').click();
+  await page.getByRole('button', { name: 'Больше шрифт' }).click();
+  await page.getByRole('button', { name: 'Больше шрифт' }).click();
+  await page.getByRole('button', { name: 'Больше шрифт' }).click();
+  await page.getByRole('button', { name: 'Меньше шрифт' }).click();
+  await save();
+  expect(await area.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(fs0);
   expect(await lbl.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(l0);
   await page.screenshot({ path: 'e2e/shots/05-font-buttons.png' });
   // характеристика и автонавык
   await blk('Сила').scrollIntoViewIfNeeded(); await blk('Сила').click();
   await page.getByLabel('Значение').fill('16');
   await save();
-  await expect(blk('Сила').locator('.abx-mod')).toHaveText('+3');
-  await expect(blk('Сила').locator('.abx-row', { hasText: 'Атлетика' }).locator('.abx-val')).toHaveText('+3');
+  await expect(blk('Сила').locator('.abx-mod')).toHaveValue('+3');
+  await expect(blk('Сила').locator('.abx-row', { hasText: 'Атлетика' }).locator('.abx-val')).toHaveValue('+3');
   // отмена ничего не меняет
   await blk('Сила').click(); await page.getByLabel('Значение').fill('8');
   await page.getByRole('button', { name: 'Отмена' }).click();
-  await expect(blk('Сила').locator('.abx-mod')).toHaveText('+3');
+  await expect(blk('Сила').locator('.abx-mod')).toHaveValue('+3');
 
   // редактор страницы «Биография»
   await page.getByRole('button', { name: 'Изменить страницу Биография' }).click();
@@ -145,5 +147,85 @@ test('заполнение прямо на листе', async ({ browser }) => {
   await page.getByRole('button', { name: 'Отменить' }).click();
   await expect(page.locator('.bw[data-label="Класс"] input').first()).toHaveValue('');
   await expect(page.locator('.bw[data-label="Имя персонажа"] input').first()).toHaveValue('Гордрик');
+  await ctx.close();
+});
+
+test('на листе: характеристики и владение без окон, курсор там, где ткнули, панель над блоком, масштаб двумя пальцами', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.getByRole('button', { name: /D&D 5e/ }).click();
+  await page.getByRole('button', { name: /Для кампании/ }).click();
+  const blk = (label: string) => page.locator(`.bw[data-label="${label}"]`).first();
+  const lvl = blk('Уровень').locator('input');
+  await lvl.tap(); await lvl.fill('1');
+  // характеристика: значение вписывается прямо в лист, модификатор и навыки считаются сами
+  await blk('Сила').scrollIntoViewIfNeeded();
+  const score = page.getByLabel('Сила, число');
+  await score.tap(); await score.fill('16');
+  await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0);
+  await expect(blk('Сила').locator('input.abx-mod')).toHaveValue('+3');
+  await expect(blk('Сила').locator('.abx-row', { hasText: 'Атлетика' }).locator('input.abx-val')).toHaveValue('+3');
+  // кружок владения: касание — владение, ещё касание — компетентность, ещё — снято. Окно не открывается
+  const dot = page.getByRole('button', { name: 'Владение: Атлетика' });
+  await dot.tap();
+  await expect(dot).toHaveClass(/on/);
+  await expect(blk('Сила').locator('.abx-row', { hasText: 'Атлетика' }).locator('input.abx-val')).toHaveValue('+5');
+  await dot.tap();
+  await expect(dot).toHaveClass(/exp/);
+  await expect(blk('Сила').locator('.abx-row', { hasText: 'Атлетика' }).locator('input.abx-val')).toHaveValue('+7');
+  await dot.tap();
+  await expect(dot).not.toHaveClass(/on/);
+  await expect(page.getByRole('button', { name: 'Сохранить' })).toHaveCount(0);
+  // владения: просто кружки, касание — почернел, ещё касание — снят; рядом окошко для своих
+  await blk('Владения').scrollIntoViewIfNeeded();
+  const shield = blk('Владения').getByRole('button', { name: 'Щиты' });
+  await shield.tap(); await expect(shield).toHaveClass(/on/);
+  await shield.tap(); await expect(shield).not.toHaveClass(/on/);
+  await shield.tap();
+  await expect(blk('Владения').locator('input')).toHaveCount(0);
+  await expect(blk('Другие владения')).toBeVisible();
+  await blk('Владения').screenshot({ path: 'e2e/shots/i3-profs.png' });
+  await page.screenshot({ path: 'e2e/shots/i0-main.png' });
+  // синий курсор
+  expect(await score.evaluate((e) => getComputedStyle(e).caretColor)).toBe('rgb(29, 111, 224)');
+
+  // текст: курсор встаёт туда, куда ткнули, а не в конец
+  const notes = blk('Внешность');
+  await notes.scrollIntoViewIfNeeded();
+  await notes.locator('.area').tap();
+  const ta = notes.locator('textarea');
+  await ta.fill('Шрам через **левую** бровь и седая прядь');
+  await ta.evaluate((e: HTMLTextAreaElement) => e.blur());
+  const word = notes.locator('.rt b');
+  await expect(word).toHaveText('левую', { useInnerText: true });
+  const wb = (await word.boundingBox())!;
+  await page.touchscreen.tap(wb.x + 1, wb.y + wb.height / 2);
+  const pos = await ta.evaluate((e: HTMLTextAreaElement) => e.selectionStart);
+  expect(pos).toBeGreaterThanOrEqual(12); expect(pos).toBeLessThanOrEqual(14);   // перед «левую», а не в конце (40)
+  // Ж К Ч и A− A+ — маленькая полупрозрачная панель над блоком, строки не закрывает
+  const bar = page.locator('.fmt-float');
+  await expect(bar).toBeVisible();
+  const bb = (await bar.boundingBox())!, nb = (await notes.boundingBox())!;
+  expect(bb.y + bb.height).toBeLessThanOrEqual(nb.y + 1);
+  expect(bb.height).toBeLessThan(26);
+  await page.screenshot({ path: 'e2e/shots/i1-inline.png' });
+
+  // касание поля лист не увеличивает; щипок двумя пальцами — увеличивает, лист под пальцами остаётся
+  const pg = page.locator('.page').first();
+  const w0 = (await pg.boundingBox())!.width;
+  await ta.evaluate((e: HTMLTextAreaElement) => e.blur());
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, pts: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i })) });
+  await touch('touchStart', [{ x: 150, y: 400 }, { x: 240, y: 400 }]);
+  await touch('touchMove', [{ x: 110, y: 400 }, { x: 280, y: 400 }]);
+  await touch('touchMove', [{ x: 60, y: 400 }, { x: 330, y: 400 }]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(300);
+  const w1 = (await pg.boundingBox())!.width;
+  expect(w1).toBeGreaterThan(w0 * 2.5);
+  await page.screenshot({ path: 'e2e/shots/i2-zoom.png' });
+  expect(errors).toEqual([]);
   await ctx.close();
 });

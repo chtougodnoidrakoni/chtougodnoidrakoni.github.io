@@ -51,6 +51,8 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
   const calc = ['checklist', 'stat', 'abilityx', 'sumlist', 'pctlist', 'field', 'circles'].includes(b.type) ? calcSheet(sheet) : undefined;
   const k = keyOf(b);
   const fix = k === 'init' || k === 'spell:atk' ? plusSign : undefined;
+  // размер шрифта текстового блока — кнопками A− A+ на панели над блоком
+  const onSize = (d: number) => { const cur = b0.textSize ?? b0.fontSize; const v = Math.min(16, Math.max(5, Math.round((cur + d) * 2) / 2)); if (v !== cur) updateBlock(b.id, { textSize: v }, true); };
 
   switch (b.type) {
     case 'title':
@@ -78,7 +80,7 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
               {b.parts.map((title, i) => (
                 <div key={i} className="part">
                   <div className="part-title" style={{ fontSize: pt(Math.max(6, b.fontSize * 0.85), scale) }}>{title}</div>
-                  <RichText className={`inp area ${b.lined !== false ? 'lined' : ''}`} style={lh} value={b.values?.[i] ?? ''} editable={fill}
+                  <RichText className={`inp area ${b.lined !== false ? 'lined' : ''}`} style={lh} value={b.values?.[i] ?? ''} editable={fill} onSize={onSize}
                     onChange={(v) => set({ values: b.parts!.map((_, j) => (j === i ? v : b.values?.[j] ?? '')) })} />
                 </div>
               ))}
@@ -90,7 +92,7 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
         <div className={`blk ${frameCls} blk-text`}>
           <Watermark b={b} sheet={sheet} theme={theme} />
           <Label b={b} scale={scale} />
-          <RichText className={`inp area ${b.lined !== false ? 'lined' : ''}`} style={{ fontSize: pt(b.textSize ?? b.fontSize, scale), lineHeight: 1.45, ['--lh' as string]: pt((b.textSize ?? b.fontSize) * 1.45, scale) }} value={b.value ?? ''} editable={fill} onChange={(v) => set({ value: v })} />
+          <RichText className={`inp area ${b.lined !== false ? 'lined' : ''}`} style={{ fontSize: pt(b.textSize ?? b.fontSize, scale), lineHeight: 1.45, ['--lh' as string]: pt((b.textSize ?? b.fontSize) * 1.45, scale) }} value={b.value ?? ''} editable={fill} onSize={onSize} onChange={(v) => set({ value: v })} />
         </div>
       );
     case 'image':
@@ -101,11 +103,10 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
         </div>
       );
     case 'ability': {
-      const mod = b.mod || abilityMod(b.score ?? '');
       return (
         <div className={`blk ${frameCls} blk-ability`}>
           <Label b={b} scale={scale} />
-          <input className="inp font-display-sc text-center abil-mod" style={{ fontSize: pt(b.fontSize * 2.1, scale) }} value={mod} placeholder="±" readOnly={!fill} onChange={(e) => set({ mod: e.target.value })} />
+          <AutoInput className="inp font-display-sc text-center abil-mod" style={{ fontSize: pt(b.fontSize * 2.1, scale) }} value={b.mod} auto={abilityMod(b.score ?? '')} readOnly={!fill} onChange={(v) => set({ mod: v })} />
           <input className="inp text-center abil-score" inputMode="numeric" style={{ fontSize: fs }} value={b.score ?? ''} placeholder="10" readOnly={!fill} onChange={(e) => set({ score: e.target.value.replace(/[^\d]/g, '').slice(0, 2), mod: '' })} />
         </div>
       );
@@ -177,13 +178,14 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
         </div>
       );
     case 'abilityx': {
-      const mod = b.mod || abilityMod(b.score ?? '');
-      const row = (it: NonNullable<Block['save']>, bold = false) => {
+      // владение по касанию кружка: нет → владение → компетентность → нет
+      const cycle = (it: NonNullable<Block['save']>) => (it.exp ? { ...it, checked: false, exp: false } : it.checked ? { ...it, exp: true } : { ...it, checked: true });
+      const row = (it: NonNullable<Block['save']>, put: (x: NonNullable<Block['save']>) => void, bold = false) => {
         const a = autoItem(it, calc!.mods, calc!.prof);
         return (
           <div className={`abx-row ${bold ? 'abx-save' : ''}`}>
-            <span className={`dot ${it.checked || it.exp ? 'on' : ''} ${it.exp ? 'exp' : ''}`} />
-            <span className="abx-val">{it.value || (a === undefined ? '' : signed(a))}</span>
+            <button type="button" aria-label={`Владение: ${bold ? 'спасбросок' : it.name}`} className={`dot ${it.checked || it.exp ? 'on' : ''} ${it.exp ? 'exp' : ''}`} disabled={!fill} onClick={() => put(cycle(it))} />
+            <AutoInput className="inp abx-val" value={it.value} auto={a === undefined ? '' : signed(a)} readOnly={!fill} onChange={(v) => put({ ...it, value: v })} />
             <span className="abx-name">{bold ? 'Спасбросок' : it.name}</span>
           </div>
         );
@@ -192,13 +194,13 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
         <div className={`blk ${frameCls} blk-abx`} style={{ fontSize: fs }}>
           <Label b={b} scale={scale} />
           <div className="abx-top">
-            <div className="abx-mod">{mod || '±'}</div>
-            <div className="abx-score">{b.score || ''}</div>
+            <AutoInput className="inp abx-mod" value={b.mod} auto={abilityMod(b.score ?? '') || ''} readOnly={!fill} onChange={(v) => set({ mod: v })} />
+            <input className="inp abx-score" inputMode="numeric" aria-label={`${b.label}, число`} value={b.score ?? ''} readOnly={!fill} onChange={(e) => set({ score: e.target.value.replace(/[^\d]/g, '').slice(0, 2), mod: '' })} />
             <div className="abx-cap abx-cap-mod">модификатор</div>
             <div className="abx-cap abx-cap-score">значение</div>
           </div>
-          {b.save && row(b.save, true)}
-          {!!b.items?.length && <div className="abx-skills">{b.items.map((it, i) => <div key={i}>{row(it)}</div>)}</div>}
+          {b.save && row(b.save, (x) => set({ save: x }), true)}
+          {!!b.items?.length && <div className="abx-skills">{b.items.map((it, i) => <div key={i}>{row(it, (x) => set({ items: b.items!.map((y, j) => (j === i ? x : y)) }))}</div>)}</div>}
         </div>
       );
     }
@@ -211,13 +213,13 @@ export function BlockView({ b: b0, sheet, fill }: { b: Block; sheet: Sheet; fill
       );
     case 'checklist':
       return (
-        <div className={`blk ${frameCls} blk-list`}>
+        <div className={`blk ${frameCls} blk-list ${b.plain ? 'blk-plain' : ''}`}>
           <Label b={b} scale={scale} />
           <div className="list-rows" style={{ fontSize: fs }}>
             {(b.items ?? []).map((it, i) => (
               <div key={i} className="list-row">
-                <button className={`dot ${it.checked || it.exp ? 'on' : ''} ${it.exp ? 'exp' : ''}`} disabled={!fill} onClick={() => set({ items: b.items!.map((x, j) => (j === i ? (x.exp ? { ...x, checked: false, exp: false } : x.checked ? { ...x, exp: true } : { ...x, checked: true }) : x)) })} />
-                {(() => { const a = autoItem(it, calc!.mods, calc!.prof); return (
+                <button type="button" aria-label={`${b.plain ? '' : 'Владение: '}${it.name}`} className={`dot ${it.checked || it.exp ? 'on' : ''} ${it.exp ? 'exp' : ''}`} disabled={!fill} onClick={() => set({ items: b.items!.map((x, j) => (j === i ? (b.plain ? { ...x, checked: !x.checked } : x.exp ? { ...x, checked: false, exp: false } : x.checked ? { ...x, exp: true } : { ...x, checked: true }) : x)) })} />
+                {!b.plain && (() => { const a = autoItem(it, calc!.mods, calc!.prof); return (
                   <AutoInput className="inp list-val" value={it.value} auto={a === undefined ? '' : signed(a)} readOnly={!fill} onChange={(v) => set({ items: b.items!.map((x, j) => (j === i ? { ...x, value: v } : x)) })} />
                 ); })()}
                 <span className="list-name">{it.name}{it.sub && <span className="list-sub"> ({it.sub})</span>}</span>

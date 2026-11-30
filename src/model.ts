@@ -53,6 +53,8 @@ export interface Block {
   save?: CheckItem;
   /** ячейки заклинаний поправлены руками — не пересчитывать по классу */
   manual?: boolean;
+  /** список только с отметками (владения): без чисел и компетентности */
+  plain?: boolean;
 }
 
 export interface Page { id: string; title: string; kind: 'layout' | 'spellbook'; blocks: Block[] }
@@ -246,21 +248,50 @@ const SKILLS: [string, string][] = [
 ];
 
 const B = makeBlock;
+/** Все обычные владения D&D: отмечаются кружком, остальное вписывается в маленькое окошко рядом. */
+export const PROFS = ['Лёгкие доспехи', 'Средние доспехи', 'Тяжёлые доспехи', 'Щиты', 'Простое оружие', 'Воинское оружие',
+  'Воровские инструменты', 'Инструменты ремесленника', 'Набор травника', 'Набор для грима', 'Набор отравителя', 'Набор навигатора',
+  'Музыкальный инструмент', 'Игровой набор', 'Транспорт (наземный)', 'Транспорт (водный)'];
+const PROF_RX: [RegExp, string[]][] = [
+  [/^(все )?доспехи$|^все$/, ['Лёгкие доспехи', 'Средние доспехи', 'Тяжёлые доспехи']], [/л[её]гк/, ['Лёгкие доспехи']], [/средн/, ['Средние доспехи']], [/тяж[её]л/, ['Тяжёлые доспехи']], [/щит/, ['Щиты']],
+  [/^прост/, ['Простое оружие']], [/воинск/, ['Воинское оружие']], [/воровск/, ['Воровские инструменты']], [/ремесл/, ['Инструменты ремесленника']], [/травн/, ['Набор травника']],
+  [/грим/, ['Набор для грима']], [/отрав/, ['Набор отравителя']], [/навигац|навигат/, ['Набор навигатора']], [/музык/, ['Музыкальный инструмент']], [/игров/, ['Игровой набор']],
+  [/транспорт.*(назем|сухопут)/, ['Транспорт (наземный)']], [/транспорт.*водн/, ['Транспорт (водный)']],
+];
+/** Текст владений (из сборщика или нейросети) → отметки в списке и остаток для окошка «Другие владения». */
+export function splitProfs(text: string): { on: Set<string>; rest: string } {
+  const on = new Set<string>(); const rest: string[] = [];
+  for (const line of text.split(/\n+/)) {
+    const m = line.match(/^\s*([^:]{2,30}):\s*(.*)$/);
+    const head = m ? m[1]! : '', body = m ? m[2]! : line;
+    if (/компетентн/i.test(head)) { rest.push(line.trim()); continue; }
+    const left: string[] = [];
+    for (const raw of body.split(/,|;|\sи\s/)) {
+      const part = raw.trim().toLowerCase().replace(/\.$/, ''); if (!part || part === 'нет') continue;
+      const hit = PROF_RX.filter(([rx]) => rx.test(part)).flatMap(([, names]) => names);
+      if (hit.length) hit.forEach((n) => on.add(n)); else left.push(raw.trim());
+    }
+    if (left.length) rest.push(head ? `${head}: ${left.join(', ')}` : left.join(', '));
+  }
+  return { on, rest: rest.join('\n') };
+}
+/**
+ * Биография — вторая страница, после главной с характеристиками.
+ * Имя, класс, вид и уровень уже стоят на главной, здесь их не повторяем.
+ */
 function bioPage(): Page {
   const f = (label: string, x: number, y: number, w: number, h = 11) => B('field', { label, x, y, w, h });
   const t = (label: string, x: number, y: number, w: number, h: number) => B('text', { label, x, y, w, h });
   return {
     id: uid(), title: 'Биография', kind: 'layout', blocks: [
-      B('title', { label: 'Имя персонажа', x: 12, y: 13, w: 130, h: 16, fontSize: 22 }),
-      B('stat', { label: 'Уровень', key: 'level', shape: 'medal', x: 145, y: 10, w: 21, h: 21, fontSize: 7 }),
-      B('emblem', { x: 170, y: 12, w: 28, h: 28 }),
-      B('image', { label: 'Портрет', x: 12, y: 32, w: 62, h: 79 }),
-      f('Класс', 78, 32, 60), f('Вид', 140, 32, 30),
-      f('Предыстория', 78, 45, 60), f('Мировоззрение', 140, 45, 58),
-      f('Возраст', 78, 58, 28), f('Рост', 108, 58, 28), f('Вес', 140, 58, 28), f('Глаза', 170, 58, 28),
-      f('Кожа', 78, 71, 38), f('Волосы', 118, 71, 38), f('Игрок', 158, 71, 40),
-      f('Вера, божество', 78, 84, 60), f('Родина', 140, 84, 58),
-      f('Кампания', 78, 97, 120, 13),
+      B('title', { label: 'Биография', x: 12, y: 12, w: 150, h: 13, fontSize: 18 }),
+      B('emblem', { x: 182, y: 11, w: 16, h: 16 }),
+      B('image', { label: 'Портрет', x: 12, y: 29, w: 62, h: 82 }),
+      f('Предыстория', 78, 29, 60), f('Мировоззрение', 140, 29, 58),
+      f('Возраст', 78, 45, 28), f('Рост', 108, 45, 28), f('Вес', 140, 45, 28), f('Глаза', 170, 45, 28),
+      f('Кожа', 78, 61, 38), f('Волосы', 118, 61, 38), f('Игрок', 158, 61, 40),
+      f('Вера, божество', 78, 77, 60), f('Родина', 140, 77, 58),
+      f('Кампания', 78, 95, 120, 13),
       t('Внешность', 12, 115, 93, 32), t('Черты характера и манеры', 107, 115, 91, 32),
       t('Предыстория персонажа', 12, 150, 186, 71),
       t('Цели', 12, 224, 93, 30), t('Задачи', 107, 224, 67, 30),
@@ -296,7 +327,8 @@ function statsPage(): Page {
       B('stat', { label: 'Кости хитов', x: 170, y: 47, w: 28, h: 16, fontSize: 6.5 }),
       B('circles', { label: 'Спасброски от смерти', x: 88, y: 65, w: 110, h: 11, rows: [{ name: 'Успехи', count: 3, filled: 0 }, { name: 'Провалы', count: 3, filled: 0 }] }),
       B('text', { label: 'Снаряжение', x: 88, y: 78, w: 54, h: 135 }),
-      B('text', { label: 'Владения', x: 144, y: 78, w: 54, h: 135 }),
+      B('checklist', { label: 'Владения', x: 144, y: 78, w: 54, h: 97, plain: true, items: PROFS.map((name) => ({ name })) }),
+      B('text', { label: 'Другие владения', x: 144, y: 177, w: 54, h: 36 }),
       B('text', { label: 'Языки', x: 12, y: 159, w: 36, h: 54 }),
       B('table', { label: 'Оружие', x: 12, y: 216, w: 124, h: 36, fontSize: 8, columns: WEAPON_COLS, widths: WEAPON_W, cells: Array.from({ length: 4 }, () => ['', '', '', '', '']) }),
       B('text', { label: 'Заметки', x: 12, y: 254, w: 124, h: 31 }),
@@ -338,19 +370,19 @@ function magicPage(): Page {
 /** Закреплённые блоки шаблона: страница → подписи (пустая подпись — эмблема). */
 export const FIXED: Record<string, (b: Block) => boolean> = {
   'Биография': (b) => b.type === 'emblem' || b.type === 'qr' || (b.y < 112 && ['title', 'stat', 'image', 'field'].includes(b.type)),
-  'Характеристики': (b) => !['Снаряжение', 'Монеты', 'Сокровища', 'Заметки'].includes(b.label),
+  'Характеристики': (b) => !['Снаряжение', 'Монеты', 'Сокровища', 'Заметки', 'Другие владения'].includes(b.label),
 };
 export const markFixed = (p: Page): Page => (FIXED[p.title] ? { ...p, blocks: p.blocks.map((b) => (FIXED[p.title]!(b) ? { ...b, fixed: true } : b)) } : p);
 
 export function clubTemplate(): Sheet {
   return {
     id: uid(), name: 'Новый персонаж', updatedAt: Date.now(), fontScale: 1, paper: 'white',
-    ver: 3, system: 'dnd', pages: [markFixed(bioPage()), markFixed(statsPage()), featuresPage(), magicPage(), { id: uid(), title: 'Книга заклинаний', kind: 'spellbook', blocks: [] }, notesPage()],
+    ver: 3, system: 'dnd', pages: [mainPage(), markFixed(bioPage()), featuresPage(), magicPage(), { id: uid(), title: 'Книга заклинаний', kind: 'spellbook', blocks: [] }, notesPage()],
     spells: [],
   };
 }
-/** Лист для ваншота: без большой биографии, первая страница — характеристики с именем, классом и уровнем вверху, как в классическом листе. */
-export function oneshotTemplate(): Sheet {
+/** Главная страница: характеристики, а вверху имя, класс, вид и уровень, как в классическом листе. */
+function mainPage(): Page {
   const st = statsPage();
   const head = [
     B('title', { label: 'Имя персонажа', x: 12, y: 12, w: 64, h: 13, fontSize: 14 }),
@@ -358,8 +390,11 @@ export function oneshotTemplate(): Sheet {
     B('field', { label: 'Вид', x: 122, y: 12, w: 30, h: 13 }),
     B('stat', { label: 'Уровень', key: 'level', x: 154, y: 11, w: 25, h: 15, fontSize: 6 }),
   ];
-  const stats = markFixed({ ...st, blocks: [...head, ...st.blocks.filter((b) => !(b.type === 'title' && b.label === 'Характеристики'))] });
-  return { ...clubTemplate(), pages: [stats, featuresPage(), magicPage(), { id: uid(), title: 'Книга заклинаний', kind: 'spellbook', blocks: [] }, notesPage()] };
+  return markFixed({ ...st, blocks: [...head, ...st.blocks.filter((b) => !(b.type === 'title' && b.label === 'Характеристики'))] });
+}
+/** Лист для ваншота: то же, но без большой биографии. */
+export function oneshotTemplate(): Sheet {
+  return { ...clubTemplate(), pages: clubTemplate().pages.filter((p) => p.title !== 'Биография') };
 }
 /** Заметки: один лист, четыре больших блока. */
 export function notesPage(): Page {

@@ -3,7 +3,7 @@
  * Промт просит нейросеть закончить ответ блоком JSON, ключи которого — подписи блоков нашего листа.
  * Здесь: шаблон этого блока для промта и разбор ответа обратно в лист.
  */
-import { clubTemplate, uid, type Block, type GameSystem, type Sheet, type SpellData } from './model';
+import { clubTemplate, splitProfs, uid, type Block, type GameSystem, type Sheet, type SpellData } from './model';
 import { systemTemplate } from './systems';
 
 export const templateFor = (g: GameSystem): Sheet => (g === 'dnd' ? clubTemplate() : systemTemplate(g));
@@ -82,7 +82,8 @@ export function applyAi(sheet: Sheet, data: Record<string, unknown>, spellDb: Sp
   const skillMap = new Map(Object.entries(typeof skillsIn === 'object' && skillsIn ? skillsIn : {}).map(([k, v]) => [norm(k), v]));
   const usedSkills = new Set<string>();
 
-  const pages = sheet.pages.map((p) => ({
+  let profRest = '';
+  const pages0 = sheet.pages.map((p) => ({
     ...p,
     blocks: p.blocks.map((b): Block => {
       if (b.type === 'pctlist' || b.type === 'sumlist') {
@@ -139,6 +140,12 @@ export function applyAi(sheet: Sheet, data: Record<string, unknown>, spellDb: Sp
           const cells = Array.from({ length: Math.max(old.length, rows.length) }, (_, i) => Array.from({ length: cols }, (_, j) => rows[i]?.[j] ?? (rows.length > i ? '' : old[i]?.[j] ?? '')));
           filled++; return { ...b, cells };
         }
+        case 'checklist': {
+          if (!b.plain) return b;
+          const { on, rest } = splitProfs(Array.isArray(v) ? v.map(str).join(', ') : str(v));
+          if (rest) profRest = rest;
+          filled++; return { ...b, items: (b.items ?? []).map((it) => ({ ...it, checked: on.has(it.name) || it.checked })) };
+        }
         case 'circles': {
           if (typeof v !== 'object' || !v) return b;
           const om = new Map(Object.entries(v as object).map(([k, x]) => [norm(k), num(x)]));
@@ -151,6 +158,8 @@ export function applyAi(sheet: Sheet, data: Record<string, unknown>, spellDb: Sp
     }),
   }));
 
+  // то, что не отметилось кружками владений, — в окошко «Другие владения»
+  const pages = profRest ? pages0.map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.label === 'Другие владения' && !b.value ? { ...b, value: profRest } : b)) })) : pages0;
   // навыки, которых нет на листе, — в пустые строки
   const rest = [...skillMap.entries()].filter(([k]) => !usedSkills.has(k));
   if (rest.length) {

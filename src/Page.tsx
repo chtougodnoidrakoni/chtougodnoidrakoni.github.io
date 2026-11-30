@@ -105,8 +105,8 @@ export function PageShell({ scale, sheet, num, children }: { scale: number; shee
   );
 }
 
-/** блоки, которые заполняются прямо на листе; остальные (навыки, заклинания, шкалы) — в окне */
-const INLINE = new Set<Block['type']>(['title', 'field', 'text', 'stat', 'table', 'circles', 'checklist', 'pctstat', 'image']);
+/** блоки, которые заполняются прямо на листе: характеристики и навыки тоже, кружки владения — по касанию */
+const INLINE = new Set<Block['type']>(['title', 'field', 'text', 'stat', 'table', 'circles', 'checklist', 'pctstat', 'image', 'ability', 'abilityx']);
 
 type Drag = { edge: 'right' | 'bottom'; id: string; x: number; y: number; cx: number; cy: number };
 
@@ -172,14 +172,6 @@ export function LayoutPage({ page, pageIndex, sheet, scale, num }: { page: Page;
             style={{ left: `calc(var(--u) * ${b.x})`, top: `calc(var(--u) * ${b.y})`, width: `calc(var(--u) * ${b.w})`, height: `calc(var(--u) * ${b.h})` }}
             onClick={() => tap(b)}>
             <BlockView b={b} sheet={sheet} fill={live(b)} />
-            {!layout && b.type === 'text' && (
-              <div className="fs-ctl no-print" onClick={(e) => e.stopPropagation()}>
-                {([-0.5, 0.5] as const).map((d) => (
-                  <button key={d} type="button" aria-label={`${d < 0 ? 'Меньше' : 'Больше'} шрифт: ${b.label}`}
-                    onClick={(e) => { e.stopPropagation(); const cur = b.textSize ?? b.fontSize; const v = Math.min(16, Math.max(5, Math.round((cur + d) * 2) / 2)); if (v !== cur) useStore.getState().updateBlock(b.id, { textSize: v }, true); }}>{d < 0 ? '−' : '+'}</button>
-                ))}
-              </div>
-            )}
             {layout && selected === b.id && <>
               <div className="handle handle-r" onPointerDown={(e) => start(e, b, 'right')} />
               <div className="handle handle-b" onPointerDown={(e) => start(e, b, 'bottom')} />

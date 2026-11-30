@@ -23,7 +23,7 @@ test('ваншот: классическая первая страница, ав
   await page.getByRole('button', { name: 'Компетентность: Анализ' }).click();
   await page.screenshot({ path: 'e2e/shots/fb-1-expertise.png' });
   await save();
-  await expect(blk('Интеллект').locator('.abx-row', { hasText: 'Анализ' }).locator('.abx-val')).toHaveText('+7');
+  await expect(blk('Интеллект').locator('.abx-row', { hasText: 'Анализ' }).locator('.abx-val')).toHaveValue('+7');
   await expect(blk('Интеллект').locator('.dot.exp')).toHaveCount(1);
   // инициатива: «2» превращается в «+2»
   await put('Инициатива', '2');
@@ -55,7 +55,7 @@ test('ваншот: классическая первая страница, ав
   await expect(ta).toHaveValue('**Важно**: долг гильдии');
   await page.screenshot({ path: 'e2e/shots/fb-5-rich.png' });
   await save();
-  await expect(blk('Заметки').locator('.rt b')).toHaveText('Важно');
+  await expect(blk('Заметки').locator('.rt b')).toHaveText('Важно', { useInnerText: true });
   // сохранить на устройство — кнопка в шапке
   await expect(page.getByRole('button', { name: 'Скачать файл листа на устройство' })).toBeVisible();
   expect(errors).toEqual([]);

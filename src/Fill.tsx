@@ -20,11 +20,11 @@ const Ring = ({ on, onClick, label }: { on: boolean; onClick: () => void; label?
 );
 
 /** Поле записей с кнопками Ж К Ч. */
-function RichArea({ value, onChange, rows, placeholder }: { value: string; onChange: (v: string) => void; rows: number; placeholder?: string }) {
+function RichArea({ value, onChange, rows, placeholder, onSize, size }: { value: string; onChange: (v: string) => void; rows: number; placeholder?: string; onSize?: (d: number) => void; size?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   return (
     <div className="grid gap-1.5">
-      <FmtBar target={ref} onChange={onChange} />
+      <div className="flex items-center gap-2"><FmtBar target={ref} onChange={onChange} onSize={onSize} />{size !== undefined && <span className="text-xs text-cream/55">шрифт {size} pt</span>}</div>
       <textarea ref={ref} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={`${box} py-3 leading-relaxed`} />
     </div>
   );
@@ -54,14 +54,17 @@ export function FillModal() {
         const auto = b.type === 'field' ? autoStat(b, calc!) : '';
         return <L t={auto ? `Что вписать (если пусто — ${auto}, посчитано само)` : 'Что вписать'}><In value={b.value ?? ''} placeholder={auto} onChange={(e) => set({ value: e.target.value })} autoFocus={!auto} /></L>;
       }
-      case 'text':
+      case 'text': {
+        const ts = b.textSize ?? b.fontSize;
+        const onSize = (dd: number) => set({ textSize: Math.min(16, Math.max(5, Math.round((ts + dd) * 2) / 2)) });
         if (b.parts?.length) return b.parts.map((title, i) => (
           <div key={i} className="grid gap-2">
             <L t={`Заголовок колонки ${i + 1}`}><In value={title} onChange={(e) => set({ parts: b.parts!.map((x, j) => (j === i ? e.target.value : x)) })} /></L>
-            <RichArea rows={7} value={b.values?.[i] ?? ''} placeholder={title} onChange={(v) => set({ values: b.parts!.map((_, j) => (j === i ? v : b.values?.[j] ?? '')) })} />
+            <RichArea rows={7} value={b.values?.[i] ?? ''} placeholder={title} onSize={onSize} size={ts} onChange={(v) => set({ values: b.parts!.map((_, j) => (j === i ? v : b.values?.[j] ?? '')) })} />
           </div>
         ));
-        return <L t="Текст"><RichArea rows={12} value={b.value ?? ''} onChange={(v) => set({ value: v })} /></L>;
+        return <L t="Текст"><RichArea rows={12} value={b.value ?? ''} onSize={onSize} size={ts} onChange={(v) => set({ value: v })} /></L>;
+      }
       case 'image':
         return (
           <div className="grid gap-3">
@@ -209,6 +212,16 @@ export function FillModal() {
         );
       }
       case 'checklist':
+        if (b.plain) return (
+          <div className="grid gap-1">
+            {(b.items ?? []).map((it, i) => (
+              <div key={i} className="flex items-center gap-3 py-1.5 border-b border-moss-light/30">
+                <Ring on={!!it.checked} label={it.name} onClick={() => set({ items: b.items!.map((x, j) => (j === i ? { ...x, checked: !x.checked } : x)) })} />
+                <input className={`${base} flex-1 min-w-0 h-10`} value={it.name} onChange={(e) => set({ items: b.items!.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} aria-label="Владение" />
+              </div>
+            ))}
+          </div>
+        );
         return (
           <div className="grid gap-1.5">
             <div className="text-xs text-cream/60 px-1">Кружок — владение (+ бонус мастерства). «×2» — компетентность, бонус удваивается. Число считается само, можно вписать своё.</div>
