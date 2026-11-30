@@ -56,3 +56,21 @@ describe('автозаполнение ответом нейросети', () =>
     expect(items.find((i) => i.name === 'Фотография')!.value).toBe('50');
   });
 });
+
+describe('владения кружками', () => {
+  test('в промпте — список владений и окошко для остального; ответ отмечает кружки', async () => {
+    const { aiSkeleton } = await import('../src/aiImport');
+    const sk = aiSkeleton('dnd');
+    expect(sk).toMatch(/«Владения» — список, только из этих названий: Лёгкие доспехи/);
+    expect(sk).toContain('"Другие владения": ""');
+    const { sheet } = applyAi(templateFor('dnd'), { 'Владения': ['Щиты', 'Простое оружие'], 'Другие владения': 'длинные мечи' }, []);
+    const all = sheet.pages.flatMap((p) => p.blocks);
+    expect(all.find((b) => b.label === 'Владения')!.items!.filter((i) => i.checked).map((i) => i.name)).toEqual(['Щиты', 'Простое оружие']);
+    expect(all.find((b) => b.label === 'Другие владения')!.value).toBe('длинные мечи');
+    // старый ответ одной строкой тоже разбирается
+    const { sheet: s2 } = applyAi(templateFor('dnd'), { 'Владения': 'Доспехи: лёгкие, щиты\nОружие: простое, рапиры' }, []);
+    const b2 = s2.pages.flatMap((p) => p.blocks);
+    expect(b2.find((b) => b.label === 'Владения')!.items!.filter((i) => i.checked).map((i) => i.name)).toEqual(['Лёгкие доспехи', 'Щиты', 'Простое оружие']);
+    expect(b2.find((b) => b.label === 'Другие владения')!.value).toBe('Оружие: рапиры');
+  });
+});

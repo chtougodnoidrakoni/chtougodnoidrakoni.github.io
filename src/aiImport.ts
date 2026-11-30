@@ -20,6 +20,7 @@ export function aiSkeleton(g: GameSystem): string {
   const s = templateFor(g);
   const obj: Record<string, unknown> = {};
   const notes: string[] = [];
+  const plain: string[] = [];
   const titles = new Set(s.pages.map((p) => p.title));
   for (const b of blocksOf(s)) {
     const l = b.label?.trim();
@@ -29,6 +30,9 @@ export function aiSkeleton(g: GameSystem): string {
     else if (b.type === 'abilityx') {
       obj[l] = { значение: 10, спасбросок: false, навыки: [] };
       if (b.items?.length) notes.push(`${l}: ${b.items.map((i) => i.name).join(', ')}`);
+    } else if (b.type === 'checklist' && b.plain) {
+      obj[l] = [];
+      plain.push(`— «${l}» — список, только из этих названий: ${(b.items ?? []).map((i) => i.name).join(', ')}. Всё, чего нет в списке (конкретное оружие, отдельные инструменты, компетентность), пиши в «Другие владения».`);
     } else if (b.type === 'table') obj[l] = [b.columns ?? []].map((c) => c.map((x) => `<${x}>`));
     else if (b.type === 'circles') {
       if (/ячейк/i.test(l)) obj[l] = Object.fromEntries((b.rows ?? []).map((r) => [r.name, 0]));
@@ -50,6 +54,7 @@ export function aiSkeleton(g: GameSystem): string {
   if (g === 'dnd') lines.push('— Для характеристик: «значение» — число, «спасбросок» — true, если есть владение, «навыки» — названия навыков с владением строго из списка ниже.', '— «Ячейки заклинаний» — сколько ячеек каждого круга. «все_заклинания» — каждое заклинание и заговор (заговор — круг 0) с русским названием и английским в скобках.');
   if (skills.length) lines.push(`— «${SKILLS_KEY}»: навык → итоговое значение. Перечисли все навыки, которые отличаются от нуля. Названия бери из этого списка: ${skills.map((i) => i.name).join(', ')}.`);
   if (g === 'bitd') lines.push('— Кружки (действия, стресс, монеты) — сколько точек закрашено.');
+  lines.push(...plain);
   if (notes.length) lines.push('Навыки по характеристикам:', ...notes.map((n) => `  ${n}`));
   lines.push('', '```json', JSON.stringify(obj, null, 1), '```');
   return lines.join('\n');
