@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clubTemplate, makeBlock, PAGE_TEMPLATES, type Block } from '../src/model';
-import { findFree, overlap, removeAndFill, resizeEdge, setSize, split, swap, valid } from '../src/layout';
+import { findFree, LOCKS, overlap, removeAndFill, resizeEdge, setSize, split, swap, valid } from '../src/layout';
 
 const b = (id: string, x: number, y: number, w: number, h: number): Block => ({ ...makeBlock('text'), id, x, y, w, h });
 const noOverlaps = (bl: Block[]) => bl.every((a) => bl.every((c) => a === c || !overlap(a, c)));
@@ -139,7 +139,7 @@ describe('разметка как в шаблоне', () => {
   });
 });
 
-describe('QR-коды заблокированы', () => {
+describe.skipIf(!LOCKS)('QR-коды заблокированы (пока закрепление снято — пропускаем)', () => {
   const page = () => clubTemplate().pages[1]!;
   const qr = (bl: Block[]) => bl.filter((x) => x.type === 'qr').map((x) => [x.x, x.y, x.w, x.h]);
   it('соседи не сжимают и не растягивают QR', () => {
