@@ -151,7 +151,7 @@ input, select, textarea { font-size: 16px; }
 .inp { background: transparent; border: 0; outline: none; color: inherit; font: inherit; width: 100%; padding: 0; min-width: 0; }
 .inp:focus { background: color-mix(in srgb, var(--color-sand) 12%, transparent); }
 .blk-field { justify-content: flex-end; }
-.blk-field .inp { flex: 1; }
+.blk-field .inp { flex: 1; font-weight: 700; }
 .blk-title { justify-content: flex-end; }
 .blk-title .inp { font-family: var(--f-display); font-weight: 700; color: var(--color-moss); }
 .blk-title .inp::placeholder { color: color-mix(in srgb, var(--color-moss) 45%, transparent); }
