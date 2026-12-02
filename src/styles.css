@@ -595,3 +595,8 @@ input.abx-val.auto { font-weight: 400; color: var(--color-ink); }
 /* золотые кнопки — с бликом, как стеклянная капля */
 .tg-glass button[class*="from-sand-light"] { position: relative; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 6px rgba(120,90,50,.35), 0 10px 26px rgba(170,145,115,.35); }
 .tg-glass button[class*="from-sand-light"]::after { content: ''; position: absolute; inset: 0 0 50% 0; background: linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,0)); border-radius: inherit; pointer-events: none; }
+
+/* Ж К Ч — появляются над выделенным текстом, почти прозрачные, не мешают читать */
+.fmt-sel { position: absolute; z-index: 21; transform: translateY(calc(-100% - 4px)); padding: 1px; gap: 1px; border-radius: 6px; background: rgba(20,26,22,.12); opacity: .5; }
+.fmt-sel:active { opacity: 1; }
+.fmt-sel button { width: 22px; height: 18px; font-size: 11px; border-radius: 5px; padding: 0; background: rgba(255,255,255,.4); color: #2b342e; border: 1px solid rgba(43,52,46,.25); }

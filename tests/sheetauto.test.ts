@@ -36,10 +36,11 @@ describe('автоподсчёт листа D&D', () => {
     expect(autoItem({ name: 'Скрытность', sub: 'ЛВК', checked: true, exp: true }, mods, 3)).toBe(9);
   });
   it('инициатива с плюсом', () => { expect(plusSign('2')).toBe('+2'); expect(plusSign('-1')).toBe('-1'); expect(plusSign('+3')).toBe('+3'); });
-  it('лист для ваншота: первая страница — характеристики с именем и уровнем', () => {
+  it('лист для ваншота и для кампании одинаковый: характеристики с именем и уровнем, вторая — биография', () => {
     const s = oneshotTemplate();
+    expect(s.pages.map((p) => p.title)).toEqual(clubTemplate().pages.map((p) => p.title));
     expect(s.pages[0]!.title).toBe('Характеристики');
-    expect(s.pages.some((p) => p.title === 'Биография')).toBe(false);
+    expect(s.pages[1]!.title).toBe('Биография');
     setField(s, 'Уровень', '4');
     expect(calcSheet(s).prof).toBe(2);
     expect(s.pages[0]!.blocks.find((b) => b.type === 'title')!.label).toBe('Имя персонажа');

@@ -12,7 +12,7 @@ import { PlayPanel } from './PlayPanel';
 import { allSheets, BACKUP_KIND, backupDue, markBackup, sheetFromLink, sheetsFromFile, shareLink, snoozeBackup } from './backup';
 import { inTelegram, openExternal, shareInTelegram } from './tgBack';
 import { useStore } from './store';
-import { makeBlock, oneshotTemplate, PAGE_TEMPLATES, relayoutFromTemplate, sheetName, uid, type BlockType, type Sheet } from './model';
+import { makeBlock, PAGE_TEMPLATES, relayoutFromTemplate, sheetName, uid, type BlockType, type Sheet } from './model';
 import { LayoutPage, SpellbookPages } from './Page';
 import { findFree } from './layout';
 import { SYSTEMS, systemTemplate } from './systems';
@@ -126,7 +126,6 @@ function BackupRow() {
 function Home() {
   const { index, create, open, remove, say } = useStore();
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [kind, setKind] = useState(false);
   return (
     <>
     <Dragon />
@@ -139,21 +138,11 @@ function Home() {
         <div className="text-sm text-cream/70 px-1">Новый лист — выберите игру:</div>
         <div className="grid grid-cols-2 gap-2">{SYSTEMS.map((g) => (
           <button key={g.id} className={`rounded-2xl p-3 text-left border ${g.id === 'dnd' ? 'bg-gradient-to-b from-sand-light to-sand text-moss-deep border-sand-light' : 'bg-moss border-moss-light text-cream'}`}
-            onClick={async () => (g.id === 'dnd' ? setKind(true) : open(await create(systemTemplate(g.id))))}>
+            onClick={async () => open(await create(g.id === 'dnd' ? undefined : systemTemplate(g.id)))}>
             <div className="flex items-center gap-2 font-display-sc text-lg leading-tight"><FilePlus2 size={18} />{g.name}</div>
             <div className={`text-xs mt-1 ${g.id === 'dnd' ? 'text-moss-deep/70' : 'text-cream/60'}`}>{g.hint}</div>
           </button>
         ))}</div>
-        <Panel open={kind} onClose={() => setKind(false)} title="Какой лист D&D">
-          <div className="grid gap-2 pb-2">
-            <button className="rounded-2xl p-4 text-left border bg-gradient-to-b from-sand-light to-sand text-moss-deep border-sand-light" onClick={async () => { setKind(false); open(await create(oneshotTemplate())); }}>
-              <div className="font-display-sc text-lg">Для ваншота</div><div className="text-sm text-moss-deep/75 mt-0.5">Сразу характеристики с цифрами, как в классическом листе. Без большой биографии</div>
-            </button>
-            <button className="rounded-2xl p-4 text-left border bg-moss border-moss-light text-cream" onClick={async () => { setKind(false); open(await create()); }}>
-              <div className="font-display-sc text-lg text-sand-light">Для кампании</div><div className="text-sm text-cream/65 mt-0.5">Первая страница — характеристики, вторая — биография: портрет, внешность, предыстория, цели и союзники</div>
-            </button>
-          </div>
-        </Panel>
         <PromptButton />
         <a href="#help" onClick={() => scrollTo(0, 0)} className="h-11 rounded-xl border border-sand/60 text-sand-light inline-flex items-center justify-center gap-2"><BookOpen size={18} />Как пользоваться сайтом</a>
         <label className="h-11 rounded-xl bg-moss border border-moss-light inline-flex items-center justify-center gap-2 cursor-pointer"><Upload size={18} />Открыть файл листа или копию (.json)

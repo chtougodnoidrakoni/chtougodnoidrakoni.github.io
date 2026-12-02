@@ -31,8 +31,8 @@ const fmtDate = (iso: string) => {
 const ended = (g: Pick<Game, 'starts_at' | 'duration_min'>, now: number) => Date.parse(g.starts_at) + g.duration_min * 60000 < now;
 const started = (g: Pick<Game, 'starts_at'>, now: number) => Date.parse(g.starts_at) <= now;
 
-async function me(req: Request, env: Env): Promise<Me | null> {
-  const u = await verifyInitData(req.headers.get('x-init-data') ?? '', env.BOT_TOKEN);
+async function me(req: Request, env: Env, now = Date.now()): Promise<Me | null> {
+  const u = await verifyInitData(req.headers.get('x-init-data') ?? '', env.BOT_TOKEN, undefined, now / 1000);
   if (!u) return null;
   const username = (u.username ?? '').toLowerCase();
   const admins = (env.ADMIN_USERNAMES ?? '').toLowerCase().split(/[\s,]+/).map((x) => x.replace(/^@/, '')).filter(Boolean);
@@ -143,7 +143,7 @@ export async function handle(req: Request, env: Env, ctx: Ctx, send: Send = tele
       return new Response(bin, { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=31536000, immutable', ...CORS } });
     }
     if (!path.startsWith('/api/')) return json({ ok: true, service: 'chd-games' });
-    const m = await me(req, env);
+    const m = await me(req, env, now);
     // запись, сделанную админом по нику, человек «забрал» — шлём ему анонс
     for (const gid of m?.claimed ?? []) {
       const g = await env.DB.prepare('SELECT * FROM games WHERE id = ?').bind(gid).first<Game>();

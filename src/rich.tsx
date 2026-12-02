@@ -2,7 +2,7 @@
  * Записи с простым оформлением: **жирный**, *курсив*, __подчёркнутый__.
  * В тексте лежат пометки, на листе и в PDF — уже оформленный текст.
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -57,24 +57,40 @@ function offsetAt(root: HTMLElement, x: number, y: number): number | null {
   return (div.textContent ?? '').length;
 }
 
-export function FmtBar({ target, onChange, className, onSize }: { target: RefObject<HTMLTextAreaElement | null>; onChange: (v: string) => void; className?: string; onSize?: (d: number) => void }) {
+export function FmtBar({ target, onChange, className, onSize, marks = true, style: barStyle }: { target: RefObject<HTMLTextAreaElement | null>; onChange: (v: string) => void; className?: string; onSize?: (d: number) => void; marks?: boolean; style?: CSSProperties }) {
   const keep = { onPointerDown: (e: React.PointerEvent) => e.preventDefault(), onMouseDown: (e: React.MouseEvent) => e.preventDefault() };
   const btn = (mark: Mark, label: string, style: CSSProperties, title: string) => (
     <button type="button" aria-label={title} title={title} style={style} {...keep}
       onClick={() => target.current && applyMark(target.current, mark, onChange)}>{label}</button>
   );
   return (
-    <div className={`fmt-bar no-print ${className ?? ''}`}>
+    <div className={`fmt-bar no-print ${className ?? ''}`} style={barStyle}>
       {onSize && <>
         <button type="button" aria-label="Меньше шрифт" title="Меньше шрифт" {...keep} onClick={() => onSize(-0.5)}>A−</button>
         <button type="button" aria-label="Больше шрифт" title="Больше шрифт" {...keep} onClick={() => onSize(0.5)}>A+</button>
-        <i className="fmt-sep" />
+        {marks && <i className="fmt-sep" />}
       </>}
-      {btn('**', 'Ж', { fontWeight: 800 }, 'Жирный')}
-      {btn('*', 'К', { fontStyle: 'italic' }, 'Курсив')}
-      {btn('__', 'Ч', { textDecoration: 'underline' }, 'Подчёркнутый')}
+      {marks && <>
+        {btn('**', 'Ж', { fontWeight: 800 }, 'Жирный')}
+        {btn('*', 'К', { fontStyle: 'italic' }, 'Курсив')}
+        {btn('__', 'Ч', { textDecoration: 'underline' }, 'Подчёркнутый')}
+      </>}
     </div>
   );
+}
+
+/** Координаты символа pos внутри textarea (относительно её левого верхнего угла, с учётом прокрутки) — через зеркальный div. */
+function caretXY(ta: HTMLTextAreaElement, pos: number): { x: number; y: number } {
+  const cs = getComputedStyle(ta);
+  const m = document.createElement('div');
+  for (const k of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'wordSpacing', 'textIndent', 'tabSize'] as const) (m.style as unknown as Record<string, string>)[k] = cs[k] as string;
+  Object.assign(m.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', top: '0', left: '-9999px' });
+  m.textContent = ta.value.slice(0, pos);
+  const sp = document.createElement('span'); sp.textContent = ta.value.slice(pos) || '.'; m.appendChild(sp);
+  document.body.appendChild(m);
+  const r = { x: sp.offsetLeft, y: sp.offsetTop - ta.scrollTop };
+  m.remove();
+  return r;
 }
 
 /**
@@ -87,6 +103,22 @@ export function RichText({ value, editable, onChange, className, style, onSize }
   const caret = useRef<number | null>(null);
   const scroll = useRef(0);
   const [host, setHost] = useState<HTMLElement | null>(null);
+  // Ж К Ч — только когда выделен текст, над выделением
+  const [sel, setSel] = useState<{ x: number; y: number } | null>(null);
+  const track = () => {
+    const ta = ref.current; if (!ta || !host) return;
+    if (ta.selectionStart === ta.selectionEnd || document.activeElement !== ta) { setSel(null); return; }
+    const c = caretXY(ta, ta.selectionStart);
+    const tr = ta.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    const k = host.offsetWidth ? hr.width / host.offsetWidth : 1;   // масштаб щипком во время жеста
+    setSel({ x: Math.max(0, (tr.left - hr.left) / k + c.x), y: (tr.top - hr.top) / k + c.y });
+  };
+  useEffect(() => {
+    if (!editing) { setSel(null); return; }
+    const on = () => track();
+    document.addEventListener('selectionchange', on);
+    return () => document.removeEventListener('selectionchange', on);
+  });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!editing || !el) return;
@@ -98,8 +130,9 @@ export function RichText({ value, editable, onChange, className, style, onSize }
   }, [editing]);
   if (editable && editing) return (
     <>
-      {host && createPortal(<FmtBar target={ref} onChange={onChange} onSize={onSize} className="fmt-float" />, host)}
-      <textarea ref={ref} className={className} style={style} value={value} onBlur={() => setEditing(false)} onChange={(e) => onChange(e.target.value)} />
+      {host && onSize && createPortal(<FmtBar target={ref} onChange={onChange} onSize={onSize} marks={false} className="fmt-float" />, host)}
+      {host && sel && createPortal(<FmtBar target={ref} onChange={(v) => { onChange(v); setSel(null); }} className="fmt-sel" style={{ left: sel.x, top: sel.y }} />, host)}
+      <textarea ref={ref} className={className} style={style} value={value} onBlur={() => setEditing(false)} onSelect={track} onKeyUp={track} onPointerUp={track} onScroll={track} onChange={(e) => onChange(e.target.value)} />
     </>
   );
   return <div className={`${className ?? ''} rt`} style={style}

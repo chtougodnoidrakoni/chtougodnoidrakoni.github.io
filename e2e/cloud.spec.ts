@@ -11,7 +11,6 @@ test('облако: лист с одного устройства виден в 
   await as(phone, 'id=777&username=cloud_user&name=Игрок');
   await phone.goto('./');
   await phone.getByRole('button', { name: /D&D 5e/ }).click();
-  await phone.getByRole('button', { name: /Для ваншота/ }).click();
   await phone.locator('.bw[data-label="Имя персонажа"]').first().click();
   await phone.getByLabel('Что вписать').fill('Облачная Мирра');
   await phone.getByRole('button', { name: 'Сохранить' }).click();

@@ -392,9 +392,9 @@ function mainPage(): Page {
   ];
   return markFixed({ ...st, blocks: [...head, ...st.blocks.filter((b) => !(b.type === 'title' && b.label === 'Характеристики'))] });
 }
-/** Лист для ваншота: то же, но без большой биографии. */
+/** Лист для ваншота — тот же, что и для кампании: один лист D&D на все игры. */
 export function oneshotTemplate(): Sheet {
-  return { ...clubTemplate(), pages: clubTemplate().pages.filter((p) => p.title !== 'Биография') };
+  return clubTemplate();
 }
 /** Заметки: один лист, четыре больших блока. */
 export function notesPage(): Page {

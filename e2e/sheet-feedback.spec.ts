@@ -8,9 +8,8 @@ test('ваншот: классическая первая страница, ав
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для ваншота/ }).click();
   await expect(page.getByRole('button', { name: 'Изменить страницу Характеристики' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Изменить страницу Биография' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Изменить страницу Биография' })).toBeVisible();   // ваншот и кампания — один лист
   const blk = (label: string) => page.locator(`.bw[data-label="${label}"]`).first();
   const save = () => page.getByRole('button', { name: 'Сохранить' }).click();
   const put = async (label: string, v: string) => { await blk(label).click(); await page.getByLabel(/Что вписать|Число/).fill(v); await save(); };
@@ -68,7 +67,6 @@ test('в Telegram PDF открывается в браузере по ссылк
   });
   await page.goto('./?tg=1');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для ваншота/ }).click();
   await page.locator('.bw[data-label="Имя персонажа"]').first().click();
   await page.getByLabel('Что вписать').fill('Мирра');
   await page.getByRole('button', { name: 'Сохранить' }).click();

@@ -12,7 +12,6 @@ test('лист: заполнение в окне, редактор страни�
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для кампании/ }).click();
   await expect(page.getByRole('button', { name: 'Изменить страницу Биография' })).toBeVisible();
   await page.screenshot({ path: 'e2e/shots/01-bio.png' }); await noOverflow(page, 'bio');
   const blk = (label: string) => page.locator(`.bw[data-label="${label}"]`).first();
@@ -114,7 +113,6 @@ test('лист: заполнение в окне, редактор страни�
 test('два пальца масштабируют страницу и не трогают блоки', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для кампании/ }).click();
   const portrait = page.locator('.bw').filter({ has: page.locator('.blk-image') }).first();
   await portrait.scrollIntoViewIfNeeded();
   const css = () => portrait.evaluate((e) => (e as HTMLElement).style.cssText);
@@ -138,7 +136,6 @@ test('заполнение прямо на листе', async ({ browser }) => {
   const page = await ctx.newPage();
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для кампании/ }).click();
   const name = page.locator('.bw[data-label="Имя персонажа"] input').first();
   await name.click(); await name.fill('Гордрик');
   await expect(page.getByLabel('Что вписать')).toHaveCount(0);
@@ -156,7 +153,6 @@ test('на листе: характеристики и владение без �
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для кампании/ }).click();
   const blk = (label: string) => page.locator(`.bw[data-label="${label}"]`).first();
   const lvl = blk('Уровень').locator('input');
   await lvl.tap(); await lvl.fill('1');
@@ -210,6 +206,20 @@ test('на листе: характеристики и владение без �
   const bb = (await bar.boundingBox())!, nb = (await notes.boundingBox())!;
   expect(bb.y + bb.height).toBeLessThanOrEqual(nb.y + 1);
   expect(bb.height).toBeLessThan(26);
+  await expect(bar.getByRole('button', { name: 'Жирный' })).toHaveCount(0);
+  // Ж К Ч — только при выделении, над выделенным текстом
+  await expect(page.getByRole('button', { name: 'Жирный' })).toHaveCount(0);
+  await ta.evaluate((e: HTMLTextAreaElement) => { e.setSelectionRange(0, 4); document.dispatchEvent(new Event('selectionchange')); });
+  const sel = page.locator('.fmt-sel');
+  await expect(sel.getByRole('button', { name: 'Жирный' })).toBeVisible();
+  const sb = (await sel.boundingBox())!, tb = (await ta.boundingBox())!;
+  expect(sb.y + sb.height).toBeLessThanOrEqual(tb.y + 4);   // над первой строкой, где выделение
+  expect(await sel.evaluate((e) => Number(getComputedStyle(e).opacity))).toBeLessThan(0.7);
+  await sel.getByRole('button', { name: 'Курсив' }).tap();
+  await expect(ta).toHaveValue(/^\*Шрам\*/);
+  // выделение снято — панель исчезает
+  await ta.evaluate((e: HTMLTextAreaElement) => { e.setSelectionRange(3, 3); document.dispatchEvent(new Event('selectionchange')); });
+  await expect(sel).toHaveCount(0);
   await page.screenshot({ path: 'e2e/shots/i1-inline.png' });
 
   // касание поля лист не увеличивает; щипок двумя пальцами — увеличивает, лист под пальцами остаётся
@@ -233,7 +243,6 @@ test('на листе: характеристики и владение без �
 test('редактор страницы: закреплённый блок не выделяется, свободный двигается стрелками и меняет размер с любой стороны', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: /D&D 5e/ }).click();
-  await page.getByRole('button', { name: /Для кампании/ }).click();
   await page.getByRole('button', { name: 'Изменить страницу Биография' }).click();
   // портрет закреплён
   const portrait = page.locator('.bw[data-label="Портрет"]').first();
