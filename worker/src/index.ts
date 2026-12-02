@@ -1,7 +1,7 @@
 import { signedText, waitText } from './flavor';
 import { askReviews } from './reviews';
 import { wizard, type Upd } from './wizard';
-import { addMaster, cleanUsername, isAdmin, keyboardFor, masterBot, masterDigest, masterOf, masters, MASTER_BTN, removeMaster, SCHEDULE_BTN } from './masters';
+import { addMaster, cleanUsername, isAdmin, keyboardFor, masterBot, masterOf, masters, MASTER_BTN, removeMaster, SCHEDULE_BTN } from './masters';
 import { buildPost, mondayOf, postWeek, tgApi } from './schedule';
 // Сервер записей на игры клуба «Что угодно и драконы». Cloudflare Worker + база D1.
 import { esc, telegramSender, verifyInitData, type Send, type TgUser } from './telegram';
@@ -180,7 +180,9 @@ export async function handle(req: Request, env: Env, ctx: Ctx, send: Send = tele
         const list = (await env.DB.prepare('SELECT user_id, name, username, status, attended FROM signups WHERE game_id = ? ORDER BY status, created_at, id').bind(id).all<{ user_id: number; name: string; username: string; status: string; attended: number }>()).results;
         const edit = canEdit(m, g);
         const c = await counts(env, [id]); const my = await myStatus(env, m?.user.id, [id]);
-        return json({ game: pub(g, c.get(id), my.get(id)), players: list.map((p) => ({ name: p.name, status: p.status, ...(edit ? { user_id: p.user_id, username: p.username, attended: !!p.attended } : {}) })), canEdit: edit });
+        // список игроков видят только админ и мастер игры; игрок — только свою запись
+        const shown = edit ? list : list.filter((p) => m && p.user_id === m.user.id);
+        return json({ game: pub(g, c.get(id), my.get(id)), players: shown.map((p) => ({ name: p.name, status: p.status, ...(edit ? { user_id: p.user_id, username: p.username, attended: !!p.attended } : {}) })), canEdit: edit });
       }
       if (act === 'join' && req.method === 'POST') {
         const no = need(); if (no) return no;
@@ -355,9 +357,6 @@ export async function handle(req: Request, env: Env, ctx: Ctx, send: Send = tele
 
 export default {
   fetch: (req: Request, env: Env, ctx: Ctx) => handle(req, env, ctx),
-  // 19:00 — сводка мастерам о завтрашних играх; 13:00 — просьба об отзыве тем, кто был на игре вчера
-  scheduled: (e: { cron?: string }, env: Env, ctx: Ctx) => {
-    const send = telegramSender(env.BOT_TOKEN), now = Date.now();
-    ctx.waitUntil((e.cron === '0 9 * * *' ? askReviews(env, send, now) : masterDigest(env, send, now)).catch(() => 0));
-  },
+  // 13:00 — просьба об отзыве тем, кто был на игре вчера (сводку мастерам по вечерам отключили)
+  scheduled: (_e: unknown, env: Env, ctx: Ctx) => ctx.waitUntil(askReviews(env, telegramSender(env.BOT_TOKEN), Date.now()).catch(() => 0)),
 };

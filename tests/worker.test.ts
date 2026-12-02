@@ -78,7 +78,10 @@ describe('сервер записей', () => {
     expect(sent.filter((m) => /отменена/.test(m.text)).map((m) => m.to).sort()).toEqual([100, 101]);
     expect((await call('POST', `/api/games/${id}/join`, players[2])).data.error).toMatch(/отменена/);
     await call('POST', `/api/games/${id}/add`, master, { name: 'Гость без Telegram' });
-    expect((await call('GET', `/api/games/${id}`)).data.players.map((p: { name: string }) => p.name)).toContain('Гость без Telegram');
+    expect((await call('GET', `/api/games/${id}`, master)).data.players.map((p: { name: string }) => p.name)).toContain('Гость без Telegram');
+    // остальные имён игроков не видят: только свою запись
+    expect((await call('GET', `/api/games/${id}`)).data.players).toEqual([]);
+    expect((await call('GET', `/api/games/${id}`, players[5])).data.players.every((p: { name: string }) => p.name !== 'Гость без Telegram')).toBe(true);
   });
 
   it('началась — запись закрыта; напоминаний игрокам больше нет', async () => {

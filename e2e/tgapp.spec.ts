@@ -65,10 +65,14 @@ test('Telegram-приложение: администратор создаёт �
   await expect(rules.getByRole('button', { name: 'Написать администратору' })).toBeVisible();
   await expect(rules.getByRole('button', { name: /записаться/i })).toHaveCount(0);
   await rules.getByRole('button', { name: 'Отмена' }).click();
+  await expect(player.getByRole('button', { name: 'Собрать персонажа' })).toHaveCount(0);
   // записывает администратор; здесь — прямым запросом от имени игрока
   await player.evaluate(async (api) => { await fetch(`${api}/api/games/1/join`, { method: 'POST', headers: { 'x-init-data': localStorage.getItem('dev-init')! } }); }, API);
   await player.reload();
-  await expect(player.getByText('Лиса')).toBeVisible();
+  // игрок видит, что записан, но не видит имён других; подготовка персонажа — только после записи
+  await expect(player.getByText('Вы записаны на эту игру')).toBeVisible();
+  await expect(player.getByText('свободно', { exact: true })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Собрать персонажа' })).toBeVisible();
   await player.screenshot({ path: 'e2e/shots/t2-game.png', fullPage: true });
   await player.goto('./app/');
   await player.getByRole('button', { name: 'Следующая неделя' }).first().click();
@@ -81,6 +85,7 @@ test('Telegram-приложение: администратор создаёт �
   await player.screenshot({ path: 'e2e/shots/t4-info.png', fullPage: true });
   await player.goto('./app/#my');
   await expect(player.getByRole('button', { name: 'Тени Драккенхейма' })).toContainText('Вы записаны');
+  await player.screenshot({ path: 'e2e/shots/t8-my-glass.png', fullPage: true });
   // администратор: пустая клетка открывает новую игру с датой и комнатой
   await admin.goto(`./app/?week=${local.slice(0, 10)}`);
   await admin.getByRole('button', { name: /^Поставить игру:/ }).first().click();

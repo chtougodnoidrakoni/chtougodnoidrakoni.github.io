@@ -60,7 +60,7 @@ export function App() {
   const staff = role === 'admin' || role === 'master';
 
   return (
-    <div className="app-glow relative isolate min-h-dvh pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div className="app-glow tg-glass relative isolate min-h-dvh pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="max-w-xl mx-auto px-4 pt-[max(.75rem,env(safe-area-inset-top))]">
         {view.name === 'list' || view.name === 'my' || view.name === 'info' || view.name === 'admin' ? (
           <>
@@ -391,7 +391,9 @@ function GamePage({ id, say, role }: { id: number; say: (t: string) => void; rol
         </div>
         {g.description && <p className="mt-4 text-[15px] text-cream/85 leading-relaxed whitespace-pre-line">{g.description}</p>}
         <div className="mt-5 flex items-center justify-between"><div className="text-sm text-sand-light inline-flex items-center gap-1.5"><Users size={16} />Игроки</div><Seats g={g} big /></div>
-        <div className="text-xs text-cream/60 mt-1">{seatText(g)}</div>
+        <div className="text-xs text-cream/60 mt-1">{g.mine && g.status !== 'cancelled' ? (free(g) ? `Свободно ${free(g)} из ${g.seats}` : 'Мест нет') : seatText(g)}</div>
+        {/* имена игроков видят только админ и мастер игры */}
+        {d.canEdit ? <>
         <div className="grid gap-1.5 mt-2">
           {Array.from({ length: g.seats }, (_, i) => main[i]).map((p, i) => (
             <div key={i} className={cx('flex items-center gap-2 rounded-xl px-3 h-10 text-sm border', p ? 'bg-moss-deep/70 border-moss-light/60' : 'border-dashed border-moss-light/50 text-cream/40')}>
@@ -408,12 +410,19 @@ function GamePage({ id, say, role }: { id: number; say: (t: string) => void; rol
           {main.length > g.seats && main.slice(g.seats).map((p) => <div key={p.name} className="text-xs text-cream/60">+ {p.name}</div>)}
         </div>
         {wait.length > 0 && <div className="mt-3"><div className="text-xs text-cream/55 mb-1">Лист ожидания</div>{wait.map((p, i) => <div key={i} className="text-sm text-cream/75 flex items-center gap-2 h-8">{i + 1}. {p.name}{d.canEdit && p.user_id !== undefined && <button aria-label={`Убрать: ${p.name}`} onClick={async () => { await api.act(g.id, 'kick', { user_id: p.user_id }); void load(); }} className="text-cream/50 ml-auto"><X size={15} /></button>}</div>)}</div>}
+</> : g.mine && <div className="mt-2 rounded-xl bg-sand/15 border border-sand/50 px-3 py-2 text-sm text-sand-light">{g.mine === 'wait' ? 'Вы в листе ожидания — напишем, как только освободится место' : 'Вы записаны на эту игру'}</div>}
         {!tg && !closed && <Btn tone={g.mine ? 'base' : 'gold'} className="w-full mt-5 h-12" disabled={busy} onClick={action}>{busy ? '…' : label}</Btn>}
         {closed && g.status !== 'cancelled' && <div className="mt-5 text-sm text-cream/60 text-center">Запись закрыта — игра уже началась.</div>}
-        <div className="grid grid-cols-2 gap-2 mt-5">
-          <Btn className="text-sm" onClick={() => openLink(SITES.builder)}><Sparkles size={16} />Собрать персонажа</Btn>
-          <Btn className="text-sm" onClick={() => openLink(SITES.sheet)}><ScrollText size={16} />Заполнить лист</Btn>
-        </div>
+        {/* персонаж — следующий шаг только после записи */}
+        {g.mine === 'main' && g.status !== 'cancelled' && (
+          <div className="mt-5 rounded-2xl border border-moss-light p-3">
+            <div className="text-sm text-sand-light">Вы в игре! Подготовьте персонажа заранее</div>
+            <div className="grid grid-cols-2 gap-2 mt-2">
+              <Btn className="text-sm" onClick={() => openLink(SITES.builder)}><Sparkles size={16} />Собрать персонажа</Btn>
+              <Btn className="text-sm" onClick={() => openLink(SITES.sheet)}><ScrollText size={16} />Заполнить лист</Btn>
+            </div>
+          </div>
+        )}
         {sheet && <Booking kind={sheet} g={g} onClose={() => setSheet(null)} />}
         <button onClick={() => openLink(adminLink(`Здравствуйте! Хотим выкупить стол для своей компании на «${g.title}» (${when(g)}). Подскажите, как это сделать?`))}
           className="mt-4 w-full rounded-2xl border border-sand/50 bg-sand/10 p-3 text-left">
@@ -460,7 +469,7 @@ function Admin({ role, say }: { role: Role; say: (t: string) => void }) {
       {role === 'admin' && (
         <div className="mt-4 rounded-2xl border border-moss-light p-3">
           <div className="text-sm text-sand-light mb-1">Мастера</div>
-          <div className="text-xs text-cream/60 mb-2">Из этого списка мастера выбираются в игре и в боте. У мастера в боте есть кнопка «Игры, которые я веду», а вечером накануне игры бот присылает ему список игроков. Админских прав у мастеров нет.</div>
+          <div className="text-xs text-cream/60 mb-2">Из этого списка мастера выбираются в игре и в боте. У мастера в боте есть кнопка «Игры, которые я веду» со списком игроков. Админских прав у мастеров нет.</div>
           <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
             <TextIn aria-label="Имя мастера" placeholder="Имя" value={nn} onChange={(e) => setNn(e.target.value)} />
             <TextIn aria-label="Ник мастера" placeholder="@ник" value={nu} onChange={(e) => setNu(e.target.value)} />
