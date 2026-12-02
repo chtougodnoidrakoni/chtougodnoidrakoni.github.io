@@ -93,14 +93,24 @@ function DecoCorners() {
   );
 }
 
+/**
+ * Лист всегда раскладывается в одном и том же размере (как в PDF, ≈300 dpi), а на экран
+ * просто уменьшается картинкой. Поэтому строки переносятся одинаково при любом масштабе
+ * и в PDF: что влезло на экране, влезет и в файле.
+ */
+export const LAYOUT_U = 2480 / 210;
 export function PageShell({ scale, sheet, num, children }: { scale: number; sheet: Sheet; num: number; children: React.ReactNode }) {
+  const k = scale / LAYOUT_U;
   return (
-    <div className={`page fonts-${sheetFonts(sheet)} theme-${sheetTheme(sheet)} ${sheet.paper === 'parchment' ? 'parchment' : ''}`} style={{ ['--u' as string]: `${scale}px` }}>
-      <div className="page-inner" />
-      <div className="page-frame" /><Sky theme={sheetTheme(sheet)} /><ThemeArt theme={sheetTheme(sheet)} />
-      {children}
-      <div className="page-foot">Что Угодно и Драконы • г. Астрахань</div>
-      <div className="page-num">{num}</div>
+    <div className="page-box" style={{ width: `${210 * scale}px`, height: `${297 * scale}px` }}>
+      <div className={`page fonts-${sheetFonts(sheet)} theme-${sheetTheme(sheet)} ${sheet.paper === 'parchment' ? 'parchment' : ''}`}
+        style={{ ['--u' as string]: `${LAYOUT_U}px`, ['--iz' as string]: String(1 / k), transform: `scale(${k})`, transformOrigin: '0 0' }}>
+        <div className="page-inner" />
+        <div className="page-frame" /><Sky theme={sheetTheme(sheet)} /><ThemeArt theme={sheetTheme(sheet)} />
+        {children}
+        <div className="page-foot">Что Угодно и Драконы • г. Астрахань</div>
+        <div className="page-num">{num}</div>
+      </div>
     </div>
   );
 }
@@ -219,12 +229,12 @@ export function SpellbookPages({ page, sheet, scale, startNum }: { page: Page; s
     .sort((a, b) => a.lvl - b.lvl || (a.ru ?? a.name).localeCompare(b.ru ?? b.name));
   const measure = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<SpellData[][][]>([]);
-  const key = list.map((d) => d.id).join('|') + scale + sheet.fontScale;
+  const key = list.map((d) => d.id).join('|') + sheet.fontScale;
   useLayoutEffect(() => {
     const el = measure.current;
     if (!el) return;
-    const colH = (PAGE_H - 27 - 13) * scale;
-    const gap = 3 * scale;
+    const colH = (PAGE_H - 27 - 13) * LAYOUT_U;   // раскладка — в размере листа, не экрана
+    const gap = 3 * LAYOUT_U;
     const heights = [...el.children].map((c) => (c as HTMLElement).offsetHeight);
     const out: SpellData[][][] = [];
     let cur: SpellData[][] = [[], []], col = 0, used = 0;
@@ -241,10 +251,10 @@ export function SpellbookPages({ page, sheet, scale, startNum }: { page: Page; s
     setPages(out.length ? out : [[[], []]]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const colW = ((PAGE_W - 24 - 5) / 2) * scale;
+  const colW = ((PAGE_W - 24 - 5) / 2) * LAYOUT_U;
   return (
     <>
-      <div ref={measure} aria-hidden style={{ position: 'absolute', left: -99999, top: 0, width: colW, visibility: 'hidden', ['--u' as string]: `${scale}px` }}>
+      <div ref={measure} aria-hidden style={{ position: 'absolute', left: -99999, top: 0, width: colW, visibility: 'hidden', ['--u' as string]: `${LAYOUT_U}px` }}>
         {list.map((d) => <div key={d.id} style={{ paddingBottom: 0 }}><SpellCard d={d} scale={sheet.fontScale} /></div>)}
       </div>
       {pages.map((cols, i) => (

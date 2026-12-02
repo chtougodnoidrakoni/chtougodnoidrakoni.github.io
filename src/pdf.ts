@@ -28,7 +28,7 @@ export async function buildPdf(onProgress: (done: number, total: number) => void
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const w = node.offsetWidth, h = node.offsetHeight;
     const opts = { pixelRatio: 1, width: w, height: h, canvasWidth: w, canvasHeight: h, quality: 0.93, backgroundColor: '#ffffff', fontEmbedCSS, filter: skip, cacheBust: false,
-      style: { boxShadow: 'none', margin: '0', ['-webkit-text-size-adjust' as string]: '100%' } };
+      style: { boxShadow: 'none', margin: '0', transform: 'none', position: 'relative', ['-webkit-text-size-adjust' as string]: '100%' } };
     // Safari иногда отдаёт пустую картинку с первого раза — первый проход прогревает
     let url: string;
     try {
