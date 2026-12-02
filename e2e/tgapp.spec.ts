@@ -130,15 +130,6 @@ test('Telegram-приложение: из «Изменить игру» можн
   await admin.getByRole('button', { name: 'Все игры' }).click();
   await expect(admin.locator('section[aria-label]').first()).toBeVisible();
   await expect(admin).not.toHaveURL(/#game|#edit/);
-});
-
-test('Telegram-приложение: администратор открывает пост недели для канала', async ({ browser }) => {
-  const admin = await (await browser.newContext()).newPage();
-  await as(admin, 'id=1&username=astrakhan_trener&name=Замир');
-  await admin.goto('./app/');
-  await admin.getByRole('button', { name: /выложить в канал/ }).click();
-  const d = admin.getByRole('dialog', { name: 'Выложить в канал' });
-  await expect(d).toContainText('Расписание на неделю');
-  await expect(d.getByRole('button', { name: 'Выложить в канал' })).toBeDisabled(); // без картинки нельзя
-  await admin.screenshot({ path: 'e2e/shots/t5-post.png' });
+  // кнопки «выложить в канал» в приложении больше нет — расписание выкладывается через бота
+  await expect(admin.getByRole('button', { name: /выложить в канал/i })).toHaveCount(0);
 });
