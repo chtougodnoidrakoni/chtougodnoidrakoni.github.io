@@ -9,7 +9,7 @@ import { esc, telegramSender, verifyInitData, type Send, type TgUser } from './t
 // --- минимальное описание D1, чтобы не тянуть типы Cloudflare
 export interface Stmt { bind(...v: unknown[]): Stmt; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{ results: T[] }>; run(): Promise<{ meta: { changes: number; last_row_id: number } }> }
 export interface DB { prepare(sql: string): Stmt; batch(s: Stmt[]): Promise<unknown[]> }
-export interface Env { DB: DB; BOT_TOKEN: string; ADMIN_USERNAMES?: string; APP_URL?: string; BOT_SECRET?: string; CHANNEL?: string; BOT_USERNAME?: string; SCHEDULE_ADMINS?: string; MASTERS?: string; CHAT_URL?: string }
+export interface Env { DB: DB; BOT_TOKEN: string; ADMIN_USERNAMES?: string; APP_URL?: string; BOT_SECRET?: string; CHANNEL?: string; BOT_USERNAME?: string; SCHEDULE_ADMINS?: string; MASTERS?: string; CHAT_URL?: string; WELCOME_IMG?: string }
 export interface Ctx { waitUntil(p: Promise<unknown>): void }
 
 type Role = 'admin' | 'master' | 'player';
@@ -126,7 +126,7 @@ export async function handle(req: Request, env: Env, ctx: Ctx, send: Send = tele
       const m = upd.message; if (!m?.text) return json({ ok: true });
       if (m.from) await env.DB.prepare('INSERT INTO users(id, name, username, started) VALUES (?, ?, ?, 1) ON CONFLICT(id) DO UPDATE SET started = 1, name = excluded.name, username = excluded.username').bind(m.from.id, nameOf(m.from), (m.from.username ?? '').toLowerCase()).run();
       if (m.text.startsWith('/start')) later((async () => {
-        await send(m.chat.id, 'Привет! Это бот клуба «Что угодно и драконы» 🐉\n\nЗдесь вся подготовка к игре в одном месте, от записи на приключение до готового листа персонажа.\n\n📅 Расписание на неделю и запись на игры\n🧙 Сборка персонажа D&D по шагам, даже если вы не знаете правил\n📜 Листы персонажей для D&D, Зова Ктулху, Клинков во тьме и Киберпанка: заполнить на телефоне, скачать PDF, распечатать\n\nВсё это внутри приложения — кнопка ниже. В канале расписание и новости клуба, в чате общаемся и решаем всё по играм.', clubBtns(env));
+        await send(m.chat.id, 'Привет! Это бот клуба «Что угодно и драконы» 🐉\n\nЗдесь вся подготовка к игре в одном месте, от записи на приключение до готового листа персонажа.\n\n📅 Расписание на неделю и запись на игры\n🧙 Сборка персонажа D&D по шагам, даже если вы не знаете правил\n📜 Листы персонажей для D&D, Зова Ктулху, Клинков во тьме и Киберпанка: заполнить на телефоне, скачать PDF, распечатать\n\nВсё это внутри приложения — кнопка ниже. В канале расписание и новости клуба, в чате общаемся и решаем всё по играм.', { ...clubBtns(env), ...(env.WELCOME_IMG ? { link_preview_options: { url: env.WELCOME_IMG, show_above_text: true, prefer_large_media: true } } : {}) });
         const u = m.from?.username, adm = isAdmin(env, u), ms = await masterOf(env, u);
         if (adm || ms) await send(m.chat.id, [adm ? `Вы администратор. Чтобы составить расписание и выложить его в канал, нажмите «${SCHEDULE_BTN}» внизу.` : '', ms ? `${adm ? 'И вы мастер' : `${esc(ms.name)}, вы мастер клуба`}: все игры, которые вы ведёте, — по кнопке «${MASTER_BTN}».` : ''].filter(Boolean).join('\n\n'), await keyboardFor(env, u));
       })());

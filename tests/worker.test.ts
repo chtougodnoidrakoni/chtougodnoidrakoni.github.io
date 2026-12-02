@@ -99,6 +99,11 @@ describe('сервер записей', () => {
     env.CHANNEL = '@club'; env.CHAT_URL = 'https://t.me/+chat';
     await handle(new Request('https://w.test/bot/s3cret', { method: 'POST', body: JSON.stringify({ message: { ...upd.message, text: 'привет' } }) }), env, ctx, send2, NOW); await Promise.all(pending);
     expect(extra.reply_markup.inline_keyboard[1].map((b: any) => b.url)).toEqual(['https://t.me/club', 'https://t.me/+chat']);
+    // приветствие: картинка над текстом
+    env.WELCOME_IMG = 'https://app.test/icons/welcome.jpg';
+    await handle(new Request('https://w.test/bot/s3cret', { method: 'POST', body: JSON.stringify({ message: { ...upd.message, text: '/start' } }) }), env, ctx, send2, NOW); await Promise.all(pending);
+    expect(sent.find((m) => /вся подготовка к игре/.test(m.text))).toBeTruthy();
+    expect(extra.link_preview_options).toEqual({ url: 'https://app.test/icons/welcome.jpg', show_above_text: true, prefer_large_media: true });
     // запись: анонс в духе D&D, зовём в чат, кнопка чата первой
     const id = (await call('POST', '/api/games', admin, game)).data.id;
     const h: Record<string, string> = { 'content-type': 'application/json', 'x-init-data': await signInitData(players[0]!, TOKEN, Math.floor(NOW / 1000)) };
