@@ -132,7 +132,7 @@ function Home() {
     <div className="max-w-xl mx-auto px-4 pb-16 relative" style={{ zIndex: 1 }}>
       <header className="safe-top pt-6 pb-4 flex items-center gap-4">
         <img src={`${import.meta.env.BASE_URL}icons/club-emblem.png`} alt="" className="w-16 h-16" />
-        <div><div className="font-display-sc text-3xl text-sand-light leading-none">Лист персонажа</div><div className="text-sm text-cream/60 mt-1">клуб «Что угодно и драконы»</div><div className="text-xs text-cream/50 mt-1">Разработано inst: <a href="https://instagram.com/zamir.digital" target="_blank" rel="noopener" className="text-sand-light underline underline-offset-2">zamir.digital</a></div></div>
+        <div><div className="font-display-sc text-3xl text-sand-light leading-none">Лист персонажа</div><div className="text-sm text-cream/60 mt-1">клуб «Что угодно и драконы»</div><div className="text-xs text-cream/50 mt-1">Разработано inst: <a href="https://instagram.com/zamir.digital" target="_blank" rel="noopener" className="text-sand-light underline underline-offset-2">zamir.digital</a>*</div><div className="text-[10px] text-cream/40 mt-0.5 leading-snug">*Instagram принадлежит компании Meta, признанной экстремистской организацией и запрещённой в РФ</div></div>
       </header>
       <div className="grid gap-2">
         <div className="text-sm text-cream/70 px-1">Новый лист — выберите игру:</div>

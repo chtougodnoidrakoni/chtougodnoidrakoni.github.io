@@ -98,7 +98,7 @@ export function App() {
             <button onClick={() => openLink(`https://t.me/${DEV}?text=${encodeURIComponent('Поддержка: в приложении клуба «Что угодно и драконы» ')}`)} className="h-11 rounded-xl border border-moss-light text-sm text-cream/80 inline-flex items-center justify-center gap-1.5"><LifeBuoy size={16} />Поддержка</button>
           </div>
         )}
-        <div className="text-center text-[11px] text-cream/40 mt-6">Разработано inst: <button onClick={() => openLink('https://instagram.com/zamir.digital')} className="text-sand-light/80 underline underline-offset-2">zamir.digital</button></div>
+        <div className="text-center text-[11px] text-cream/40 mt-6">Разработано inst: <button onClick={() => openLink('https://instagram.com/zamir.digital')} className="text-sand-light/80 underline underline-offset-2">zamir.digital</button>*<div className="text-[10px] text-cream/30 mt-1 leading-snug">*Instagram принадлежит компании Meta, признанной экстремистской организацией и запрещённой в РФ</div></div>
       </div>
       {toast && <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-50 px-4 py-2.5 rounded-2xl bg-sand text-moss-deep text-sm font-medium shadow-lg max-w-[90vw] text-center">{toast}</div>}
     </div>

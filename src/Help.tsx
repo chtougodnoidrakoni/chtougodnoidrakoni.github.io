@@ -40,7 +40,7 @@ export function Help({ onBack, print }: { onBack?: () => void; print?: boolean }
           {s.items.map((it, k) => <Item key={k} it={it} start={s.items.slice(0, k).reduce((n, x) => n + ('steps' in x ? x.steps.length : 0), 0)} />)}
         </section>
       ))}
-      <div className="text-center text-xs text-cream/45 mt-10">Что угодно и драконы • г. Астрахань · сайт: chtougodnoidrakoni.github.io<br />Разработано inst: zamir.digital</div>
+      <div className="text-center text-xs text-cream/45 mt-10">Что угодно и драконы • г. Астрахань · сайт: chtougodnoidrakoni.github.io<br />Разработано inst: zamir.digital*<br /><span className="text-[10px] text-cream/35">*Instagram принадлежит компании Meta, признанной экстремистской организацией и запрещённой в РФ</span></div>
     </div>
   );
 }
