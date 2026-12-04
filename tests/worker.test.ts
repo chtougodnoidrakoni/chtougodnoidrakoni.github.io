@@ -330,7 +330,7 @@ describe('сервер записей', () => {
     expect(genreOf({ ...g0, system: 'D&D 2014' })).toBe('fantasy');
     expect(genreOf({ ...g0, system: 'Зов Ктулху' })).toBe('horror');
     expect(genreOf({ ...g0, system: 'Киберпанк RED' })).toBe('cyber');
-    expect(genreOf({ ...g0, system: 'D&D 5e', title: 'Детская игра: Тайна леса' })).toBe('kids');
+    expect(genreOf({ ...g0, system: 'D&D 5e', title: 'Детская игра: Тайна леса' })).toBe('fantasy');
     expect(genreOf({ ...g0, system: 'D&D 5e', title: 'Хроники Драккенхейма', description: 'странный туман и детский смех что доносится из него' })).toBe('fantasy');
     expect(genreOf({ ...g0, system: 'Своя система', title: 'Вечер настолок' })).toBe('neutral');
     for (let i = 0; i < 4; i++) { expect(reviewText('Аня', 'Тайна леса', 'kids', i)).not.toMatch(/дракон|эль|таверн/i); expect(reviewText('Аня', 'Маска', 'horror', i)).not.toMatch(/дракон/); }

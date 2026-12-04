@@ -27,8 +27,6 @@ export function announce(g: Game): string {
 export type Genre = 'kids' | 'horror' | 'cyber' | 'fantasy' | 'neutral';
 export function genreOf(g: Pick<Game, 'title' | 'system' | 'setting'> & { description?: string; level?: string }): Genre {
   const t = `${g.system} ${g.setting} ${g.title} ${g.level ?? ''}`.toLowerCase();
-  // Детскую игру узнаём только по названию, системе, сеттингу и уровню. В описании слово «детский» бывает частью сюжета («детский смех из тумана»).
-  if (/детск|для детей|kids/.test(t)) return 'kids';
   if (/ктулху|cthulhu|лавкрафт|хоррор|ужас/.test(t)) return 'horror';
   if (/киберпанк|cyberpunk|sci-?fi|научн|космос|звёздн|звездн/.test(t)) return 'cyber';
   if (/d&d|dnd|днд|подземел|pathfinder|фэнтези|fantasy|клинки|blades|драккен|forgotten|забыт/.test(t)) return 'fantasy';
