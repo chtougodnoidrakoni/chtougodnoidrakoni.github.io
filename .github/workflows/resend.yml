@@ -27,5 +27,5 @@ jobs:
           ID=$(npx -y wrangler@3 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0,'utf8'));const d=l.find(x=>x.name==='chd-games');process.stdout.write(d?d.uuid:'')")
           sed -i "s/__D1_ID__/$ID/" wrangler.toml
           W=$(printf %s "$WHO" | sed "s/'/''/g"); G=$(printf %s "$GAME" | sed "s/'/''/g")
-          npx -y wrangler@3 d1 execute chd-games --remote --json --command "SELECT s.user_id, s.name, g.id AS game_id, g.* FROM signups s JOIN games g ON g.id = s.game_id WHERE s.status = 'main' AND s.name LIKE '%$W%' AND g.title LIKE '%$G%' AND g.starts_at > datetime('now')" > /tmp/rows.json
+          npx -y wrangler@3 d1 execute chd-games --remote --json --command "SELECT g.*, s.user_id, COALESCE(NULLIF(u.name, ''), s.name) AS name, g.id AS game_id FROM signups s JOIN games g ON g.id = s.game_id LEFT JOIN users u ON u.id = s.user_id WHERE s.status = 'main' AND (s.name LIKE '%$W%' OR u.name LIKE '%$W%' OR s.username LIKE '%$W%') AND g.title LIKE '%$G%' AND g.starts_at > datetime('now')" > /tmp/rows.json
           cd .. && npx -y tsx tools/resend.ts /tmp/rows.json
