@@ -1,0 +1,31 @@
+name: Повторить сообщение о записи
+
+# Запускается вручную: ещё раз шлёт игроку сообщение о записи на игру.
+on:
+  workflow_dispatch:
+    inputs:
+      who: { description: 'Имя игрока (часть)', required: true }
+      game: { description: 'Название игры (часть)', required: true }
+
+jobs:
+  resend:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || 'ea02390c0a20b131134814fbd0121c16' }}
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      WHO: ${{ inputs.who }}
+      GAME: ${{ inputs.game }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Отправка
+        working-directory: worker
+        run: |
+          ID=$(npx -y wrangler@3 d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0,'utf8'));const d=l.find(x=>x.name==='chd-games');process.stdout.write(d?d.uuid:'')")
+          sed -i "s/__D1_ID__/$ID/" wrangler.toml
+          W=$(printf %s "$WHO" | sed "s/'/''/g"); G=$(printf %s "$GAME" | sed "s/'/''/g")
+          npx -y wrangler@3 d1 execute chd-games --remote --json --command "SELECT s.user_id, s.name, g.id AS game_id, g.* FROM signups s JOIN games g ON g.id = s.game_id WHERE s.status = 'main' AND s.name LIKE '%$W%' AND g.title LIKE '%$G%' AND g.starts_at > datetime('now')" > /tmp/rows.json
+          cd .. && npx -y tsx tools/resend.ts /tmp/rows.json
