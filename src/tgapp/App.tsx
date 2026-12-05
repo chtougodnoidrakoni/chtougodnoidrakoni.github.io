@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowLeft, Baby, LifeBuoy, Lightbulb, MessageCircle, Star, CalendarDays, Crown, Info, Cake, Coins, Heart, Ticket, ChevronDown, ImagePlus, Plus, Settings, Sparkles, Swords, ScrollText, Users, X } from 'lucide-react';
 import { Btn, Field, TextIn } from '../Panels';
 import { api, fmtDay, fmtTime, imgUrl, loadConfig, toIso, toLocal, type Game, type Master, type Player, type Role } from './api';
-import { confirmBox, haptic, openLink, setupTelegram, tg } from './tg';
+import { confirmBox, haptic, initData, openLink, setupTelegram, tg } from './tg';
 
 const cx = (...c: (string | false | undefined | null)[]) => c.filter(Boolean).join(' ');
 const ROOT = import.meta.env.BASE_URL.replace(/app\/?$/, '');
@@ -341,7 +341,7 @@ function GamePage({ id, say, role }: { id: number; say: (t: string) => void; rol
   const closed = !g || g.status === 'cancelled' || Date.parse(g.starts_at) <= Date.now();
   const action = useCallback(async () => {
     if (!g || busy) return;
-    if (role === 'guest') { say('Откройте приложение из Telegram, чтобы записаться'); return; }
+    if (role === 'guest' && !initData()) { say('Откройте приложение из Telegram, чтобы записаться'); return; }
     setBusy(true);
     try {
       if (g.mine) {

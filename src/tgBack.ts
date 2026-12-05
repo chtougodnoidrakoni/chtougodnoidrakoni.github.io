@@ -45,6 +45,8 @@ export function setupTgBack() {
   const s = document.createElement('script');
   s.src = 'https://telegram.org/js/telegram-web-app.js';
   s.async = true;
+  // telegram.org может не открыться с мобильного интернета: тогда копия со своего сайта
+  s.onerror = () => { const l = document.createElement('script'); l.src = `${import.meta.env.BASE_URL}tg/telegram-web-app.js`; l.onload = s.onload as () => void; document.head.appendChild(l); };
   s.onload = () => {
     const w = (window as unknown as { Telegram?: { WebApp?: { platform?: string; BackButton?: { show(): void; onClick(f: () => void): void } } } }).Telegram?.WebApp;
     if (!w?.BackButton || !w.platform || w.platform === 'unknown') return;

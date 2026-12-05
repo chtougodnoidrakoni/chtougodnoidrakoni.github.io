@@ -7,6 +7,8 @@
     <link rel="icon" href="../icons/favicon.png" type="image/png" />
     <title>Что угодно и драконы — игры клуба</title>
     <script src="https://telegram.org/js/telegram-web-app.js?57"></script>
+    <!-- telegram.org бывает недоступен с мобильного интернета: тогда берём копию скрипта со своего сайта -->
+    <script>if (!window.Telegram || !window.Telegram.WebApp) document.write('<script src="../tg/telegram-web-app.js"><\/script>');</script>
   </head>
   <body><div id="root"></div><script type="module" src="/src/tgapp/main.tsx"></script></body>
 </html>

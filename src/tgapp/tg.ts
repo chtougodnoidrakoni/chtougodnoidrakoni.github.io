@@ -11,8 +11,21 @@ declare global { interface Window { Telegram?: { WebApp?: TgWebApp } } }
 
 export const tg: TgWebApp | undefined = window.Telegram?.WebApp?.platform && window.Telegram.WebApp.platform !== 'unknown' ? window.Telegram.WebApp : undefined;
 
+/** Данные входа, которые Telegram кладёт в ссылку при открытии приложения. Запоминаем сразу: потом адрес меняется при переходах. */
+function launchData(): string {
+  const read = (h: string) => { try { return new URLSearchParams(h.replace(/^#/, '')).get('tgWebAppData') ?? ''; } catch { return ''; } };
+  let d = read(location.hash);
+  try {
+    if (d) sessionStorage.setItem('chd-tg-data', d);
+    else d = sessionStorage.getItem('chd-tg-data') ?? (JSON.parse(sessionStorage.getItem('__telegram__initParams') ?? '{}') as { tgWebAppData?: string }).tgWebAppData ?? '';
+  } catch { /* приватный режим */ }
+  return d;
+}
+const launched = launchData();
+
 export function initData(): string {
   if (tg?.initData) return tg.initData;
+  if (launched) return launched;
   try { return localStorage.getItem('dev-init') ?? ''; } catch { return ''; }
 }
 export function setupTelegram() {
