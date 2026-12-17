@@ -3,13 +3,51 @@
  * Каждая страница листа рисуется в картинку ~300 dpi и кладётся на лист A4.
  * Системная печать на iPhone часто молчит, а с экрана «Домой» не работает вовсе.
  */
-import { getFontEmbedCSS, toJpeg } from 'html-to-image';
+import { getFontEmbedCSS, toCanvas, toJpeg } from 'html-to-image';
 import { PDFDocument } from 'pdf-lib';
 
 const A4 = { w: 595.28, h: 841.89 }; // в пунктах
 const TARGET_PX = 2480; // ширина страницы в пикселях (≈300 dpi, как при обычной печати)
 
 const skip = (n: HTMLElement) => !(n.classList?.contains('no-print') || n.classList?.contains('fs-ctl') || n.classList?.contains('handle'));
+
+// WebKit может пропустить вложенный img при растеризации SVG.
+// Рисуем портреты напрямую с тем же кадрированием, что и object-fit: cover.
+async function capturePage(page: HTMLElement, options: NonNullable<Parameters<typeof toCanvas>[1]>) {
+  const portraits = [...page.querySelectorAll<HTMLImageElement>('.blk-image img')];
+  if (!portraits.length) return toJpeg(page, options);
+  await Promise.all(portraits.map(image => image.decode()));
+  const canvas = await toCanvas(page, {
+    ...options,
+    filter: node => skip(node) && !portraits.some(image => image === node),
+  });
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Не удалось создать изображение страницы');
+    const bounds = page.getBoundingClientRect();
+    const sx = canvas.width / bounds.width, sy = canvas.height / bounds.height;
+    for (const image of portraits) {
+      const box = image.getBoundingClientRect();
+      const x = (box.left - bounds.left) * sx, y = (box.top - bounds.top) * sy;
+      const w = box.width * sx, h = box.height * sy;
+      if (!(w > 0 && h > 0 && image.naturalWidth && image.naturalHeight)) {
+        throw new Error('Не удалось загрузить портрет');
+      }
+      const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
+      const sw = w / scale, sh = h / scale;
+      ctx.save();
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, parseFloat(getComputedStyle(image).borderTopLeftRadius) || 0);
+      else ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+      ctx.restore();
+    }
+    return canvas.toDataURL('image/jpeg', options.quality);
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
 
 export async function buildPdf(onProgress: (done: number, total: number) => void): Promise<Uint8Array> {
   const pages = [...document.querySelectorAll<HTMLElement>('.page')];
@@ -33,7 +71,7 @@ export async function buildPdf(onProgress: (done: number, total: number) => void
     let url: string;
     try {
       if (i === 0) await toJpeg(node, opts).catch(() => undefined);
-      url = await toJpeg(node, opts);
+      url = await capturePage(node, opts);
     } finally {
       if (prevU) node.style.setProperty('--u', prevU); else node.style.removeProperty('--u');
       node.classList.remove('pdf-shot');
