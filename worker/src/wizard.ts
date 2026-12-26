@@ -5,6 +5,7 @@
 import { esc, type Send, type TgUser } from './telegram';
 import type { Env } from './index';
 import { gameBlock, mondayOf, postWeek, tgApi } from './schedule';
+import { conflictIn, localDay, MAX_MONTH_GAMES, monthDays, monthLabel, monthShift, publishMonth, type MonthGame } from './month';
 import { isAdmin, keyboardFor, masters, SCHEDULE_BTN } from './masters';
 export { isAdmin, SCHEDULE_BTN };
 
@@ -15,7 +16,7 @@ export interface Upd {
   callback_query?: { id: string; from: TgUser; data?: string; message?: { chat: { id: number }; message_id: number } };
 }
 interface Draft {
-  week: string; day?: string; time?: string; room?: 'red' | 'green'; master?: string; master_username?: string; title?: string; system?: string;
+  week: string; month?: string; monthCursor?: string; queue?: MonthGame[]; repeatDays?: string[]; duration?: number; day?: string; time?: string; room?: 'red' | 'green'; master?: string; master_username?: string; title?: string; system?: string;
   setting?: string; level?: string; description?: string; seats?: number; price?: string; image_id?: number | null; post_image?: number; intro?: string;
 }
 type Kb = { text: string; cb: string }[][];
@@ -69,16 +70,65 @@ export function entitiesToHtml(text: string, entities: Entity[] = []): string {
   }
   return out;
 }
+const pending = (d: Draft): MonthGame[] => d.queue ?? [];
+const monthDraft = (d: Draft): Draft => ({ week: '', month: d.month, queue: pending(d) });
+const monthGame = (d: Draft, day: string): MonthGame => ({
+  title: d.title ?? '', starts_at: day + 'T' + d.time + ':00+04:00', duration_min: d.duration ?? 240, room: d.room ?? 'red',
+  master_name: d.master ?? '', master_username: d.master_username ?? '', setting: d.setting ?? '', system: d.system ?? '',
+  level: d.level ?? '', price: d.price ?? '1200 ₽', seats: d.seats ?? 6, image_id: d.image_id ?? null, description: d.description ?? '',
+});
+const monthlyLine = (g: MonthGame) => {
+  const d = localDay(Date.parse(g.starts_at));
+  return dm(d) + ' ' + new Date(Date.parse(g.starts_at) + 4 * 3600000).toISOString().slice(11, 16) + ' ' + (g.room === 'green' ? '🟩' : '🟥') + ' ' + esc(g.title) + (g.master_name ? ' · ' + esc(g.master_name) : '');
+};
+const groupRows = (b: Kb[number], n: number): Kb => Array.from({ length: Math.ceil(b.length / n) }, (_, i) => b.slice(i * n, (i + 1) * n));
 const DEFAULT_INTRO = '<b>Расписание игр на неделю</b>\n\n<blockquote>Приходить можно совершенно без знания правил, объясним всё в процессе. И не бойтесь приходить одни, у нас вы встретите единомышленников</blockquote>';
 
 /** Вопрос для шага. */
-async function ask(env: Env, send: Send, chat: number, step: string, d: Draft) {
+async function ask(env: Env, send: Send, chat: number, step: string, d: Draft, now = Date.now()) {
   const q = (t: string, rows: Kb = []) => send(chat, t, ik([...rows, [CANCEL]]));
   switch (step) {
     case 'week': {
-      const cur = mondayOf(Date.now()), nxt = addDays(cur, 7);
-      return q('На какую неделю составляем расписание?', [[{ text: `Следующая (${dm(nxt)}–${dm(addDays(nxt, 6))})`, cb: `w:${nxt}` }], [{ text: `Эта неделя (${dm(cur)}–${dm(addDays(cur, 6))})`, cb: `w:${cur}` }]]);
+      const cur = mondayOf(now), nxt = addDays(cur, 7);
+      return q('На какую неделю составляем расписание?', [[{ text: `Следующая (${dm(nxt)}–${dm(addDays(nxt, 6))})`, cb: `w:${nxt}` }], [{ text: `Эта неделя (${dm(cur)}–${dm(addDays(cur, 6))})`, cb: `w:${cur}` }], [{ text: '🗓 Заполнить на месяц', cb: 'month' }]]);
     }
+    case 'month': {
+      const current = localDay(now).slice(0, 7), m = d.monthCursor ?? current;
+      return q('🗓 Выберите месяц для заполнения расписания:', [
+        [{ text: monthLabel(m), cb: 'mo:' + m }], [{ text: monthLabel(monthShift(m, 1)), cb: 'mo:' + monthShift(m, 1) }],
+        [{ text: 'Следующие месяцы →', cb: 'nav:' + monthShift(m, 2) }, ...(m > current ? [{ text: '← Назад', cb: 'nav:' + monthShift(m, -2) }] : [])],
+      ]);
+    }
+    case 'month_day': case 'repeat': {
+      const days = monthDays(d.month!).filter(x => x >= localDay(now));
+      const cnt = new Map<string, number>();
+      const existing = (await env.DB.prepare("SELECT starts_at FROM games WHERE status = 'open' AND starts_at >= ? AND starts_at < ?")
+        .bind(d.month + '-01', monthShift(d.month!, 1) + '-02').all<{ starts_at: string }>()).results;
+      for (const g of [...existing, ...pending(d)]) {
+        const k = localDay(Date.parse(g.starts_at)); cnt.set(k, (cnt.get(k) ?? 0) + 1);
+      }
+      const repeat = step === 'repeat';
+      const buttons = days.map(x => ({ text: (repeat && d.repeatDays?.includes(x) ? '✓ ' : '') + wdOf(x) + ' ' + dm(x) + (cnt.get(x) ? ' · ' + cnt.get(x) : ''), cb: (repeat ? 'rd:' : 'd:') + x }));
+      const extra: Kb = repeat ? [[{ text: 'Каждую неделю с выбранной даты', cb: 'weekly' }], [{ text: '✅ Добавить на выбранные даты (' + (d.repeatDays?.length ?? 0) + ')', cb: 'repeat_ok' }]] : [
+        ...(pending(d).length ? [[{ text: '📋 Проверить и опубликовать (' + pending(d).length + ')', cb: 'reviewmonth' }], [{ text: 'Удалить игру из черновика', cb: 'remove_month' }]] : []),
+      ];
+      return q(repeat ? 'Отметьте даты этой же игры (можно несколько).' : '📅 ' + monthLabel(d.month!) + '\nВыберите день. Цифра рядом — уже запланированные игры. В черновике: ' + pending(d).length, [...groupRows(buttons, 3), ...extra]);
+    }
+    case 'month_remove': {
+      const rows = pending(d).map((g, i) => ({ text: dm(localDay(Date.parse(g.starts_at))) + ' · ' + g.title.slice(0, 32), cb: 'rm:' + i }));
+      return q('Какую игру убрать из черновика?', [...groupRows(rows, 1), [{ text: '← К календарю', cb: 'more' }]]);
+    }
+    case 'month_review': {
+      const list = [...pending(d)].sort((a,b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+      if (!list.length) return q('Черновик пуст.', [[{ text: 'Добавить игру', cb: 'more' }]]);
+      for (let i = 0; i < list.length; i += 15) await send(chat, list.slice(i, i + 15).map(monthlyLine).join('\n'));
+      return q('📋 ' + monthLabel(d.month!) + ': ' + list.length + ' игр. Опубликовать в приложении и открыть запись? Посты в канал по-прежнему публикуются по неделям.', [
+        [{ text: '✅ Опубликовать весь месяц', cb: 'publishmonth' }], [{ text: '➕ Добавить ещё', cb: 'more' }, { text: 'Удалить игру', cb: 'remove_month' }],
+        [{ text: '💾 Оставить черновик', cb: 'keep_month' }], [{ text: '🗑 Удалить весь черновик', cb: 'discard_month' }],
+      ]);
+    }
+    case 'month_discard': return q('Удалить все игры из черновика? Уже опубликованные игры не изменятся.', [[{ text: 'Да, удалить черновик', cb: 'confirm_discard' }], [{ text: 'Нет, вернуться', cb: 'reviewmonth' }]]);
+    case 'duration': return q('Сколько часов длится игра? Можно написать длительность в минутах.', [[{ text: '3 часа', cb: 'du:180' }, { text: '4 часа', cb: 'du:240' }, { text: '5 часов', cb: 'du:300' }]]);
     case 'day': {
       const days = Array.from({ length: 7 }, (_, i) => addDays(d.week, i));
       const cnt = new Map<string, number>();
@@ -108,8 +158,8 @@ async function ask(env: Env, send: Send, chat: number, step: string, d: Draft) {
     case 'price_text': return q('Напишите стоимость');
     case 'image': return q('🖼 Картинка для этой игры? Пришлите фото или пропустите', [[SKIP]]);
     case 'confirm': {
-      const fake = { id: 0, title: d.title ?? '', starts_at: `${d.day}T${d.time}:00+04:00`, duration_min: 240, room: d.room ?? 'red', master_name: d.master ?? '', master_username: d.master_username ?? '', setting: d.setting ?? '', system: d.system ?? '', level: d.level ?? '', price: d.price ?? '', seats: d.seats ?? 6, image_id: d.image_id ?? null, description: d.description ?? '', status: 'open', created_by: '', created_at: '' };
-      return q(`Проверьте игру:\n\n${gameBlock(fake, 0)}${d.image_id ? '\n🖼 с картинкой' : ''}`, [[{ text: '✅ Сохранить', cb: 'save' }, { text: '↺ Заново', cb: 'redo' }]]);
+      const fake = { id: 0, title: d.title ?? '', starts_at: `${d.day}T${d.time}:00+04:00`, duration_min: d.duration ?? 240, room: d.room ?? 'red', master_name: d.master ?? '', master_username: d.master_username ?? '', setting: d.setting ?? '', system: d.system ?? '', level: d.level ?? '', price: d.price ?? '', seats: d.seats ?? 6, image_id: d.image_id ?? null, description: d.description ?? '', status: 'open', created_by: '', created_at: '' };
+      return q(`Проверьте игру:\n\n${gameBlock(fake, 0)}${d.month ? '\nДлительность: ' + (d.duration ?? 240)/60 + ' ч. · ' + (d.price ?? '1200 ₽') : ''}${d.image_id ? '\n🖼 с картинкой' : ''}`, d.month ? [[{ text: '✅ Добавить в черновик', cb: 'save' }], [{ text: '📅 Повторить на других датах', cb: 'repeat' }], [{ text: '↺ Заново', cb: 'redo' }]] : [[{ text: '✅ Сохранить', cb: 'save' }, { text: '↺ Заново', cb: 'redo' }]]);
     }
     case 'post_image': return q('📣 Пришлите картинку для поста — она будет сверху, под ней расписание недели');
     case 'review': return q('Что делаем с постом?', [[{ text: '✅ Выложить в канал', cb: 'publish' }], [{ text: '✍️ Другая подводка', cb: 'reintro' }, { text: '🖼 Другая картинка', cb: 'reimg' }]]);
@@ -131,20 +181,96 @@ export async function wizard(env: Env, upd: Upd, send: Send, origin: string, now
   }
   const text = msg?.text?.trim() ?? ''; const cb = cq?.data ?? '';
   if (text === SCHEDULE_BTN || text.startsWith('/schedule')) {
-    const d: Draft = { week: '' }; await setState(env, from.id, 'week', d, now); await ask(env, send, chat, 'week', d); return true;
+    const saved = await getState(env, from.id);
+    if (saved?.d.month && pending(saved.d).length) {
+      await setState(env, from.id, 'month_review', saved.d, now); await ask(env, send, chat, 'month_review', saved.d, now); return true;
+    }
+    const d: Draft = { week: '' }; await setState(env, from.id, 'week', d, now); await ask(env, send, chat, 'week', d, now); return true;
   }
-  if (text.startsWith('/start')) { await clearState(env, from.id); return false; }
+  if (text.startsWith('/start')) { const saved = await getState(env, from.id); if (saved?.d.month && pending(saved.d).length) await setState(env, from.id, 'month_paused', monthDraft(saved.d), now); else await clearState(env, from.id); return false; }
   const st = await getState(env, from.id);
   if (!st) return false;
-  if (cb === 'x' || /^(\/cancel|отмена)$/i.test(text)) { await clearState(env, from.id); await send(chat, 'Ок, отменил. Сохранённые игры остались в расписании.', await keyboardFor(env, from.username)); return true; }
+  if (cb === 'x' || /^(\/cancel|отмена)$/i.test(text)) {
+    if (st.d.month && pending(st.d).length) {
+      await setState(env, from.id, 'month_paused', monthDraft(st.d), now);
+      await send(chat, 'Черновик месяца сохранён. Чтобы продолжить, нажмите «' + SCHEDULE_BTN + '».', await keyboardFor(env, from.username)); return true;
+    }
+    await clearState(env, from.id); await send(chat, 'Ок, отменил. Сохранённые игры остались в расписании.', await keyboardFor(env, from.username)); return true;
+  }
+  if (st.step === 'month_paused') return false;
   const d = st.d; let step = st.step; let val: string | undefined; let ok = true;
   const pick = (p: string) => (cb.startsWith(p) ? cb.slice(p.length) : undefined);
+  const show = async (next: string, draft = d) => { await setState(env, from.id, next, draft, now); await ask(env, send, chat, next, draft, now); return true; };
+  const queueDates = async (dates: string[]) => {
+    const rows = dates.map(day => monthGame(d, day));
+    if (!rows.length || rows.some(g => Date.parse(g.starts_at) <= now)) { await send(chat, 'Выберите будущие даты и время.'); return show('repeat'); }
+    const queue = pending(d);
+    if (queue.length + rows.length > MAX_MONTH_GAMES) { await send(chat, 'В одном черновике не более 80 игр.'); return show('month_day', monthDraft(d)); }
+    const existing = (await env.DB.prepare("SELECT * FROM games WHERE status = 'open' AND julianday(starts_at) + duration_min / 1440.0 > julianday(?)").bind(new Date(now).toISOString()).all<MonthGame>()).results;
+    const pair = conflictIn(rows, [...existing, ...queue]);
+    if (pair) { await send(chat, '⚠️ Пересечение по комнате или мастеру: ' + monthlyLine(pair[0]) + '\n' + monthlyLine(pair[1])); return show('confirm'); }
+    const draft = monthDraft(d); draft.queue = [...queue, ...rows];
+    await send(chat, '✅ В черновик добавлено: ' + rows.length + '. Всего: ' + draft.queue.length);
+    return show('month_day', draft);
+  };
   switch (step) {
-    case 'week': val = pick('w:'); if (val) d.week = val; else ok = false; break;
+    case 'week':
+      if (cb === 'month') { d.monthCursor = localDay(now).slice(0, 7); return show('month'); }
+      val = pick('w:'); if (val) d.week = val; else ok = false; break;
+    case 'month': {
+      const current = localDay(now).slice(0, 7);
+      const n = pick('nav:'); if (n && monthDays(n).length && n >= current) { d.monthCursor = n; return show('month'); }
+      const mo = pick('mo:'); if (mo && monthDays(mo).length && mo >= current) return show('month_day', { week: '', month: mo, queue: [] });
+      ok = false; break;
+    }
+    case 'month_day': {
+      if (cb === 'reviewmonth') return show('month_review');
+      if (cb === 'remove_month') return show('month_remove');
+      val = pick('d:');
+      if (val && monthDays(d.month!).includes(val) && val >= localDay(now)) { const draft = monthDraft(d); draft.day = val; return show('time', draft); }
+      ok = false; break;
+    }
+    case 'repeat': {
+      const days = monthDays(d.month!).filter(x => x >= localDay(now));
+      const rd = pick('rd:');
+      if (rd && days.includes(rd)) { d.repeatDays = d.repeatDays?.includes(rd) ? d.repeatDays.filter(x => x !== rd) : [...(d.repeatDays ?? []), rd]; return show('repeat'); }
+      if (cb === 'weekly') { d.repeatDays = days.filter(x => x >= d.day! && wdOf(x) === wdOf(d.day!)); return show('repeat'); }
+      if (cb === 'repeat_ok') return queueDates((d.repeatDays ?? []).filter(x => days.includes(x)));
+      ok = false; break;
+    }
+    case 'month_remove': {
+      if (cb === 'more') return show('month_day', monthDraft(d));
+      const raw = pick('rm:'); const i = raw === undefined ? -1 : Number(raw);
+      if (Number.isInteger(i) && i >= 0 && i < pending(d).length) { d.queue = pending(d).filter((_, j) => i !== j); return show('month_day', monthDraft(d)); }
+      ok = false; break;
+    }
+    case 'month_discard':
+      if (cb === 'reviewmonth') return show('month_review');
+      if (cb === 'confirm_discard') { await clearState(env, from.id); await send(chat, 'Черновик удалён. Опубликованные игры не изменены.', await keyboardFor(env, from.username)); return true; }
+      ok = false; break;
+    case 'month_review':
+      if (cb === 'discard_month') return show('month_discard');
+      if (cb === 'more') return show('month_day', monthDraft(d));
+      if (cb === 'remove_month') return show('month_remove');
+      if (cb === 'keep_month') { await setState(env, from.id, 'month_paused', monthDraft(d), now); await send(chat, 'Черновик сохранён. Продолжить можно через «' + SCHEDULE_BTN + '».', await keyboardFor(env, from.username)); return true; }
+      if (cb === 'publishmonth') {
+        let n: number;
+        try { n = await publishMonth(env.DB, d.month!, pending(d), (from.username ?? '').toLowerCase(), now); }
+        catch (e) { await send(chat, 'Не удалось опубликовать. Черновик сохранён. ' + esc((e as Error).message)); return show('month_review'); }
+        await clearState(env, from.id);
+        await send(chat, '✅ Опубликовано игр: ' + n + '. Они уже доступны для записи в приложении. Посты в канал можно выложить через обычное расписание недели.', await keyboardFor(env, from.username));
+        for (const username of new Set(pending(d).map(g => g.master_username).filter(Boolean))) {
+          const u = await env.DB.prepare('SELECT id FROM users WHERE username = ? AND started = 1').bind(username).first<{ id: number }>();
+          if (u && u.id !== from.id) await send(u.id, '🎲 Вам назначены игры на месяц: ' + pending(d).filter(g => g.master_username === username).length + '. Смотрите «Игры, которые я веду».', await keyboardFor(env, username)).catch(() => undefined);
+        }
+        return true;
+      }
+      ok = false; break;
+    case 'duration': { const n = Number(pick('du:') ?? text); if (Number.isInteger(n) && n >= 1 && n <= 1440) { d.duration = n; return show('room'); } ok = false; break; }
     case 'day':
       if (cb === 'post') { await setState(env, from.id, 'post_image', d, now); await ask(env, send, chat, 'post_image', d); return true; }
       val = pick('d:'); if (val) d.day = val; else ok = false; break;
-    case 'time': { const t = pick('t:') ?? text; const m = t.match(/^(\d{1,2})[:.](\d{2})$/); if (m && +m[1]! < 24 && +m[2]! < 60) d.time = `${m[1]!.padStart(2, '0')}:${m[2]}`; else ok = false; break; }
+    case 'time': { const t = pick('t:') ?? text; const m = t.match(/^(\d{1,2})[:.](\d{2})$/); if (m && +m[1]! < 24 && +m[2]! < 60) d.time = `${m[1]!.padStart(2, '0')}:${m[2]}`; else ok = false; if (ok && d.month) return show('duration'); break; }
     case 'room': val = pick('r:'); if (val === 'red' || val === 'green') d.room = val; else ok = false; break;
     case 'master': {
       val = pick('m:');
@@ -158,7 +284,7 @@ export async function wizard(env: Env, upd: Upd, send: Send, origin: string, now
     case 'system': val = pick('s:'); if (val === '?') { await setState(env, from.id, 'system_text', d, now); await ask(env, send, chat, 'system_text', d); return true; } if (val) d.system = val; else if (text) d.system = text.slice(0, 60); else ok = false; break;
     case 'system_text': if (text) d.system = text.slice(0, 60); else ok = false; break;
     case 'setting': case 'level': case 'description': if (cb === 'skip') d[step] = ''; else if (text) d[step] = text.slice(0, step === 'description' ? 1500 : 120); else ok = false; break;
-    case 'seats': { const n = Number(pick('n:') ?? text); if (Number.isInteger(n) && n >= 1 && n <= 20) { d.seats = n; d.price = '1200 ₽'; } else ok = false; break; }
+    case 'seats': { const n = Number(pick('n:') ?? text); if (Number.isInteger(n) && n >= 1 && n <= 20) { d.seats = n; d.price = '1200 ₽'; if (d.month) return show('price'); } else ok = false; break; }
     case 'price': val = pick('p:'); if (val === '?') { await setState(env, from.id, 'price_text', d, now); await ask(env, send, chat, 'price_text', d); return true; } if (val) d.price = val; else if (text) d.price = text.slice(0, 60); else ok = false; break;
     case 'price_text': if (text) d.price = text.slice(0, 60); else ok = false; break;
     case 'image':
@@ -166,6 +292,12 @@ export async function wizard(env: Env, upd: Upd, send: Send, origin: string, now
       else if (msg?.photo?.length) { d.image_id = await savePhoto(env, msg.photo); if (!d.image_id) { await send(chat, 'Не получилось сохранить картинку, попробуйте другую или пропустите.'); return true; } }
       else ok = false; break;
     case 'confirm':
+      if (d.month) {
+        if (cb === 'redo') return show('month_day', monthDraft(d));
+        if (cb === 'repeat') { d.repeatDays = [d.day!]; return show('repeat'); }
+        if (cb === 'save') return queueDates([d.day!]);
+        ok = false; break;
+      }
       if (cb === 'redo') { const nd: Draft = { week: d.week }; await setState(env, from.id, 'day', nd, now); await ask(env, send, chat, 'day', nd); return true; }
       if (cb !== 'save') { ok = false; break; }
       await env.DB.prepare(`INSERT INTO games(title, starts_at, duration_min, room, master_name, master_username, setting, system, level, price, seats, image_id, description, created_by, created_at)
@@ -211,9 +343,9 @@ export async function wizard(env: Env, upd: Upd, send: Send, origin: string, now
       }
       ok = false; break;
   }
-  if (!ok) { await send(chat, step === 'image' || step === 'post_image' ? 'Жду фото 🙂' : 'Не понял ответ, попробуйте ещё раз.'); await ask(env, send, chat, step, d); return true; }
-  step = NEXT[step] ?? step;
+  if (!ok) { await send(chat, step === 'image' || step === 'post_image' ? 'Жду фото 🙂' : 'Не понял ответ, попробуйте ещё раз.'); await ask(env, send, chat, step, d, now); return true; }
+  step = d.month && (step === 'price' || step === 'price_text') ? 'image' : NEXT[step] ?? step;
   await setState(env, from.id, step, d, now);
-  await ask(env, send, chat, step, d);
+  await ask(env, send, chat, step, d, now);
   return true;
 }

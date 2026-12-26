@@ -58,6 +58,7 @@ const canEdit = (m: Me | null, g: Game) => !!m && (m.role === 'admin' || (m.role
 
 async function counts(env: Env, ids: number[]) {
   if (!ids.length) return new Map<number, { main: number; wait: number }>();
+  if (ids.length > 80) { const result = new Map<number, { main: number; wait: number }>(); for (let i = 0; i < ids.length; i += 80) for (const [k,v] of await counts(env, ids.slice(i, i + 80))) result.set(k,v); return result; }
   const rows = (await env.DB.prepare(`SELECT game_id, status, COUNT(*) AS n FROM signups WHERE game_id IN (${ids.map(() => '?').join(',')}) GROUP BY game_id, status`).bind(...ids).all<{ game_id: number; status: string; n: number }>()).results;
   const m = new Map<number, { main: number; wait: number }>();
   for (const id of ids) m.set(id, { main: 0, wait: 0 });
@@ -67,6 +68,7 @@ async function counts(env: Env, ids: number[]) {
 async function myStatus(env: Env, uid: number | undefined, ids: number[]) {
   const m = new Map<number, string>();
   if (!uid || !ids.length) return m;
+  if (ids.length > 80) { for (let i = 0; i < ids.length; i += 80) for (const [k,v] of await myStatus(env, uid, ids.slice(i, i + 80))) m.set(k,v); return m; }
   const rows = (await env.DB.prepare(`SELECT game_id, status FROM signups WHERE user_id = ? AND game_id IN (${ids.map(() => '?').join(',')})`).bind(uid, ...ids).all<{ game_id: number; status: string }>()).results;
   for (const r of rows) m.set(r.game_id, r.status);
   return m;

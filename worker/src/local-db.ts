@@ -12,5 +12,5 @@ export function localDB(file = ':memory:', schema = new URL('../schema.sql', imp
     all: async <T,>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),
     run: async () => { const r = db.prepare(sql).run(...(args as never[])); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
   });
-  return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+  return { prepare: (sql) => stmt(sql), batch: async (list) => { db.exec('BEGIN'); try { const result = await Promise.all(list.map(s => s.run())); db.exec('COMMIT'); return result; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
 }
